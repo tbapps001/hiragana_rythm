@@ -144,7 +144,7 @@ label{display:block;text-align:left;font-weight:800;margin-bottom:4px}
 {
 const $=i=>document.getElementById(i),app=$('app'),cv=$('cv'),c=cv.getContext('2d');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,TAU=Math.PI*2;
-const KF='"Klee One","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif',HF='Hahmlet,"Apple SD Gothic Neo","Malgun Gothic",serif';
+const KF='"Klee One","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif',HF='Hahmlet,"Klee One","Apple SD Gothic Neo","Malgun Gothic",serif';
 const clamp=(a,b,x)=>Math.max(a,Math.min(b,x));
 const mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 
@@ -261,6 +261,37 @@ for(let l=0;l<2;l++)[...FORM].forEach((x,i)=>{const s=l*64+i*4;
 for(let i=1;i<=4;i++)SONG.push([-i,(t,g)=>don(t,.6,g)]);
 SONG.push([128,(t,g)=>{don(t,.9,g);shami(50,t,.7,g);shami(57,t+.02,.6,g);shami(62,t+.04,.7,g)}]);
 SONG.sort((a,b)=>a[0]-b[0]);
+// 첫 화면 음악: 피아노와 현악의 잔잔한 곡(새로 지은 가락, 라장조 16마디를 두 번)
+function piano(m,t,v,to){
+  const r=ac.sampleRate,f=440*2**((m-69)/12);
+  const buf=wave('p'+m,()=>{const L=r*3|0,b=ac.createBuffer(1,L,r),d=b.getChannelData(0);let pk=0;
+    for(let k=1;k<8&&f*k<9000;k++){const w=TAU*f*k*Math.sqrt(1+.0004*k*k)/r,a=1/k**(m>70?2.1:1.7),q=Math.exp(-(.9+k*.55)*(f/300)**.35/r),c1=2*Math.cos(w);let x=0,y=Math.sin(w),e=a;
+      for(let i=0;i<L;i++){d[i]+=x*e;const z=c1*y-x;x=y;y=z;e*=q}}
+    for(let i=0;i<L;i++){d[i]*=Math.min(1,i/(r*.004),(L-i)/(r*.3));pk=Math.max(pk,Math.abs(d[i]))}
+    for(let i=0;i<L;i++)d[i]/=pk;return b});
+  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;g.gain.value=v;s.connect(g);g.connect(to);s.start(t)}
+function strings2(ms,t,len,v,to){const g=ac.createGain(),q=ac.createBiquadFilter();q.type='lowpass';q.frequency.value=1100;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+len*.35);g.gain.setValueAtTime(v,t+len*.8);g.gain.linearRampToValueAtTime(0,t+len*1.25);q.connect(g);g.connect(to);
+  for(const m of ms)for(const c of[-5,6]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=440*2**((m-69)/12);o.detune.value=c;o.connect(q);o.start(t);o.stop(t+len*1.3)}}
+const CH={G:[43,50,55,59,62],A:[45,52,57,61,64],f:[42,49,54,57,61],b:[47,54,59,62,66],e:[40,47,52,55,59],D:[38,45,54,57,62]},HB=60/76;
+const AIR=[78,1.5,79,.5,78,1,74,1, 76,1.5,78,.5,76,1,73,1, 69,1,73,1,76,1,73,1, 74,3,0,1, 71,1,74,1,78,1,79,1, 81,1.5,79,.5,78,1,76,1, 78,3,76,.5,74,.5, 74,2,0,2,
+ 83,1.5,81,.5,79,1,78,1, 81,1.5,79,.5,76,2, 78,1,81,1,85,1,81,1, 83,3,81,.5,79,.5, 79,1,78,1,76,1,71,1, 76,1.5,78,.5,79,1,73,1, 74,4, 0,4];
+const HOME=[];
+for(let l=0;l<2;l++){let b=l*64;for(let i=0;i<AIR.length;i+=2){const m=AIR[i],v=.34+.06*Math.random();if(m)HOME.push([b,(t,g)=>{piano(m,t,v,g);if(l)piano(m-12,t+.01,.12,g)}]);b+=AIR[i+1]}
+  [...'GAfbGADDGAfbeADD'].forEach((x,i)=>{const s=l*64+i*4,[B,...n]=CH[x];
+    HOME.push([s,(t,g)=>{piano(B,t,.3,g);strings2(n.slice(1),t,4*HB,l?.03:.016,g)}]);
+    [0,1,2,3,2,1,2].forEach((k,j)=>HOME.push([s+.5+j*.5,(t,g)=>piano(n[k],t,.13+(j===3?.03:0),g)]))})}
+HOME.sort((a,b)=>a[0]-b[0]);
+let hbus=null,hT=0,hi=0;
+function homeOn(){ // 울림을 더한 통로를 만들고 처음부터 튼다
+  hbus=ac.createGain();hbus.gain.value=.75;hbus.connect(out);
+  if(!strings.room){const L=ac.sampleRate*2.2|0,b=strings.room=ac.createBuffer(2,L,ac.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);let y=0;for(let i=0;i<L;i++){y+=(Math.random()*2-1-y)*.35;d[i]=y*(1-i/L)**3}}}
+  const rv=ac.createConvolver(),w=ac.createGain();rv.buffer=strings.room;w.gain.value=.28;hbus.connect(rv);rv.connect(w);w.connect(out);hbus.room=w;hT=ac.currentTime+.15;hi=0}
+function homeOff(){if(!hbus)return;const t=ac.currentTime;for(const g of[hbus,hbus.room]){g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+.5)}const h=hbus;setTimeout(()=>{h.disconnect();h.room.disconnect()},900);hbus=null}
+function homeFeed(){
+  if(!ac||ac.state!=='running')return;
+  if(!hbus)homeOn();
+  for(;;){if(hi>=HOME.length){hi=0;hT+=128*HB}const[b,f]=HOME[hi],t=hT+b*HB;if(t>ac.currentTime+.5)break;if(t>ac.currentTime-.05)f(Math.max(t,ac.currentTime),hbus);hi++}}
 const speak=q=>{if(!S.voice||!ac||!voxBuf[q.k])return;if(saying)try{saying.stop()}catch(e){}saying=ac.createBufferSource();saying.buffer=voxBuf[q.k];saying.connect(vox);saying.start()};
 
 // ── 판 하나: 4마디(16박)짜리 구절 여덟 개, 구절마다 북 네 개의 소리가 바뀐다
@@ -299,7 +330,7 @@ function judge(n,kind){ // 2 딱, 1 좋아, 0 틀림, -1 놓침
   if(kind>0){G.hit++;G.combo++;G.max=Math.max(G.max,G.combo);if(kind>1)G.perf++;
     // 콤보의 네제곱만큼 점수가 붙는다. '좋아'는 '딱'의 60%
     const got=Math.round((kind>1?1:.6)*(100+G.combo**4));G.score+=got;G.mood=1;
-    say(kind>1?'딱!':'좋아!',kind>1?'#ffe48f':'#fff',.7,'+'+got.toLocaleString());G.fx.push({n,x:hx,y:cy,t:0,up:1});
+    say(kind>1?'どん!':'よし!',kind>1?'#ffe48f':'#fff',.7,'+'+got.toLocaleString());G.fx.push({n,x:hx,y:cy,t:0,up:1});
     if(!G.demo&&!n.two)speak(n.q)}
   else{G.combo=0;G.miss[n.q.k]=(G.miss[n.q.k]||0)+1;G.mood=2;
     say(`${n.q.k} = ${n.q.h}`,'#ffd3c7',1.3);G.fx.push({n,x:xOf(n),y:cy,t:0,up:0});flash(n.lane,'good',500)}
@@ -319,7 +350,7 @@ function tap(i){
 // ── 진행
 let pool=[],drill=false,T0=0,silent=false,stamp=0;
 function play(){
-  audio();closeAll();setMenu(false);app.classList.remove('home');$('head').hidden=$('menu').hidden=true;$('hud').hidden=$('pause').hidden=false;
+  audio();homeOff();closeAll();setMenu(false);app.classList.remove('home');$('head').hidden=$('menu').hidden=true;$('hud').hidden=$('pause').hidden=false;
   $('cname').textContent=drill?'틀린 글자 연습':nameOf();fit($('score'),'0',32);
   make(pool,false);stopBus();if(ac){bus=ac.createGain();bus.connect(out);T0=ac.currentTime+Math.max(G.sp.tr,G.b*5)+.3}
   G.t=-(Math.max(G.sp.tr,G.b*5)+.3);G.run=true;silent=false;stamp=performance.now();layout();
@@ -329,7 +360,7 @@ function feed(){ // 0.4초 앞까지 음악을 예약
   if(!G||G.demo||!G.run||!ac||!bus||ac.state!=='running')return;
   while(G.ev<SONG.length){const[b,f]=SONG[G.ev],t=T0+b*G.b;if(t>ac.currentTime+.4)break;if(t>ac.currentTime-.05)f(Math.max(t,ac.currentTime),bus);G.ev++}
 }
-setInterval(feed,120);
+setInterval(()=>app.classList.contains('home')?homeFeed():feed(),120);
 function tick(dt){
   G.t+=dt;
   if(!G.demo&&!silent){ // 화면 시계를 소리 시계에 맞춘다
@@ -580,15 +611,17 @@ addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)retur
   if(e.key==='Escape'){if(!app.classList.contains('home'))$('pz').hidden?pause():resume();else if(!$('en').hidden)home();else setMenu(false);return}
   if(app.classList.contains('home')||!G.run)return;
   const i=['KeyD','KeyF','KeyJ','KeyK'].indexOf(e.code),j=/^(Digit|Numpad)[1-4]$/.test(e.code)?+e.code.slice(-1)-1:-1,n=i<0?j:i;if(n>=0){e.preventDefault();tap(n)}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+document.addEventListener('visibilitychange',()=>{if(app.classList.contains('home')){if(ac)document.hidden?ac.suspend():ac.resume().catch(()=>{})}else if(document.hidden)pause()});
+// 브라우저는 첫 손짓 전에는 소리를 막는다. 접속하자마자 시도하고, 막히면 화면 어디든 처음 누를 때 튼다
+for(const e of['pointerup','touchend','click','keydown'])addEventListener(e,()=>{if(app.classList.contains('home')&&!document.hidden)audio()},true);
 addEventListener('contextmenu',e=>{if(e.target.closest('#pads'))e.preventDefault()});
 
 // ── 시작
 glow=document.createElement('canvas');glow.width=glow.height=128;{const g=glow.getContext('2d'),r=g.createRadialGradient(64,64,10,64,64,64);r.addColorStop(0,'#ffd77acc');r.addColorStop(1,'#ffb04a00');g.fillStyle=r;g.fillRect(0,0,128,128)}
-sync();demo();layout();
+sync();demo();layout();audio();
 new ResizeObserver(layout).observe(app);
 requestAnimationFrame(frame);
-if(document.fonts)Promise.all([document.fonts.load('600 40px "Klee One"',ALL.map(q=>q.k).join('')),document.fonts.load('800 40px Hahmlet','딱좋아연속준비하나둘셋시작조금빨라요'+ALL.map(q=>q.h).join(''))]).then(()=>{bg=null;layout()}).catch(()=>{});
+if(document.fonts)Promise.all([document.fonts.load('600 40px "Klee One"',ALL.map(q=>q.k).join('')+'ど'),document.fonts.load('800 40px Hahmlet','좋아연속준비하나둘셋시작조금빨라요'+ALL.map(q=>q.h).join(''))]).then(()=>{bg=null;layout()}).catch(()=>{});
 /*TEST*/
 }
 </script></body></html>
