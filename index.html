@@ -1,1550 +1,530 @@
 <!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>VR 스포츠 과학 연구소 (VR Sports Science Lab) · 복싱 생체역학 & 센서 분석</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
-    html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-      background-color: #050914;
-      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
-      color: #f1f5f9;
-      touch-action: none;
-    }
-    .font-mono-num {
-      font-variant-numeric: tabular-nums;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-    #canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .lab-glass {
-      background: rgba(8, 15, 29, 0.84);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
-    }
-    .slim-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
-    .slim-scroll::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.5); border-radius: 999px; }
-  </style>
-</head>
-<body>
-  <div id="canvas-wrap"></div>
-
-  <!-- Top Navigation & Mode Selector -->
-  <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-    <!-- Left: Lab Badge & 3 Experience Modes -->
-    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-      <div class="lab-glass rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs font-extrabold">
-        <span class="px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 text-[10px]">SPORTS LAB</span>
-        <span class="text-sky-300">🥊 VR 스포츠 과학 연구소</span>
-      </div>
-
-      <div class="lab-glass rounded-2xl p-1 flex flex-wrap items-center gap-1 text-[11px] font-extrabold">
-        <button id="mode-btn-reaction" type="button" class="px-2.5 py-1 rounded-xl bg-sky-500 text-slate-950 transition cursor-pointer">
-          ⚡ 반응속도·정확도 (10회)
-        </button>
-        <button id="mode-btn-rush" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900/90 text-rose-200 hover:bg-slate-800 transition cursor-pointer">
-          🔥 제한시간 연타 (15s/30s)
-        </button>
-        <button id="mode-btn-综合" type="button" class="px-2.5 py-1 rounded-xl bg-slate-900/90 text-emerald-200 hover:bg-slate-800 transition cursor-pointer">
-          🔬 종합 정밀 분석 (30s)
-        </button>
-      </div>
-    </div>
-
-    <!-- Right: Bag Height, Haptic Test, Sound, Science Guide & Quest 3 VR -->
-    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-      <button id="btn-bag-height" type="button" class="lab-glass hover:border-amber-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-amber-200 cursor-pointer">
-        ↕️ 높이: 서서 체험
-      </button>
-      <button id="btn-haptic-test" type="button" class="lab-glass hover:border-rose-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-rose-200 cursor-pointer">
-        📳 진동 테스트
-      </button>
-      <button id="btn-sound" type="button" title="효과음 켜기/끄기" class="lab-glass hover:border-sky-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 cursor-pointer">
-        🔊
-      </button>
-      <button id="btn-guide" type="button" class="lab-glass hover:border-sky-400 active:scale-95 transition rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-300 cursor-pointer">
-        📘 과학·센서 원리
-      </button>
-      <button id="btn-vr" type="button" class="rounded-xl px-3 py-1.5 text-xs font-extrabold text-slate-950 bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300 hover:brightness-110 active:scale-95 transition shadow-lg shadow-sky-500/30 flex items-center gap-1 cursor-pointer">
-        <span>🥽</span>
-        <span id="lbl-vr">VR 입장 (Quest 3)</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- Center Status Prompt Banner -->
-  <div id="center-banner" class="fixed top-24 sm:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center">
-    <div id="banner-box" class="lab-glass rounded-2xl px-5 py-2 border-2 border-sky-400/60 shadow-2xl">
-      <div id="banner-main" class="text-base sm:text-xl font-black text-white">⚡ 모드 1: 반응속도 & 정확도 측정 준비</div>
-      <div id="banner-sub" class="text-[11px] sm:text-xs text-sky-200 mt-0.5">[실험 시작] 버튼을 누르면 무작위 시간 후 샌드백에 왼손(파랑)/오른손(빨강) 과녁이 점등됩니다!</div>
-    </div>
-  </div>
-
-  <!-- Left Collapsible Panel: Live 6DoF Sensor & Biomechanical Telemetry -->
-  <aside class="fixed top-24 sm:top-16 left-2 sm:left-3 z-20 w-[270px] sm:w-[300px] lab-glass rounded-2xl p-3 pointer-events-auto">
-    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-sky-400/30">
-      <div class="flex items-center gap-1.5">
-        <span class="text-sm">📡</span>
-        <h2 class="text-xs sm:text-sm font-extrabold text-sky-200">실시간 6DoF 센서 & 생체역학 계측</h2>
-      </div>
-      <button id="btn-toggle-left" type="button" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-sky-500/30 text-slate-200 font-black text-xs flex items-center justify-center cursor-pointer">−</button>
-    </div>
-
-    <div id="left-panel-body" class="mt-2 space-y-2 text-xs">
-      <!-- Mode Control Strip (Start / Rush Duration) -->
-      <div class="flex items-center gap-1.5">
-        <button id="btn-session-start" type="button" class="flex-1 py-2 rounded-xl font-extrabold text-xs text-slate-950 bg-gradient-to-r from-sky-400 to-emerald-300 hover:brightness-110 transition cursor-pointer">
-          ▶ 실험 시작
-        </button>
-        <div id="rush-duration-wrap" class="hidden flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-700 text-[11px] font-bold">
-          <button id="btn-dur-15" type="button" class="px-2 py-1 rounded-lg bg-rose-500 text-white cursor-pointer">15초</button>
-          <button id="btn-dur-30" type="button" class="px-2 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer">30초</button>
-        </div>
-        <button id="btn-session-reset" type="button" class="px-2.5 py-2 rounded-xl font-bold text-xs bg-slate-900 border border-slate-700 text-slate-300 hover:text-white cursor-pointer">
-          초기화
-        </button>
-      </div>
-
-      <!-- Timer & Count Strip -->
-      <div class="grid grid-cols-2 gap-1.5">
-        <div class="rounded-xl bg-slate-950/90 border border-sky-400/30 px-2.5 py-1.5">
-          <div id="lbl-stat1-title" class="text-[10px] font-bold text-sky-300">진행 회차</div>
-          <div id="val-stat1" class="font-mono-num text-base font-black text-white">0 / 10회</div>
-        </div>
-        <div class="rounded-xl bg-slate-950/90 border border-rose-400/30 px-2.5 py-1.5">
-          <div id="lbl-stat2-title" class="text-[10px] font-bold text-rose-300">최근 반응시간</div>
-          <div id="val-stat2" class="font-mono-num text-base font-black text-white">--- ms</div>
-        </div>
-      </div>
-
-      <!-- Fist Velocity & Kinetic Energy -->
-      <div class="rounded-xl bg-slate-950/90 border border-amber-400/30 p-2 space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold text-amber-300">🥊 주먹 동작 속도 (v = Δs/Δt)</span>
-          <span id="val-fist-kmh" class="font-mono-num text-sm font-black text-amber-300">0.0 km/h</span>
-        </div>
-        <div class="grid grid-cols-2 gap-1.5">
-          <div class="bg-slate-900 rounded-lg px-2 py-1">
-            <div class="text-[10px] text-slate-400">순간 속력 / 최고</div>
-            <div id="val-fist-ms" class="font-mono-num text-xs font-black text-white">0.0 / 0.0 m/s</div>
-          </div>
-          <div class="bg-slate-900 rounded-lg px-2 py-1">
-            <div class="text-[10px] text-slate-400">운동에너지 (Ek)</div>
-            <div id="val-fist-ek" class="font-mono-num text-xs font-black text-cyan-300">0.0 J</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Accuracy, Frequency (Hz) & Fatigue -->
-      <div class="rounded-xl bg-slate-950/90 border border-emerald-400/30 p-2 space-y-1">
-        <div class="flex justify-between text-[11px]">
-          <span class="text-slate-300">과녁 타격 정확도:</span>
-          <span id="val-accuracy" class="font-mono-num font-black text-emerald-300">--- %</span>
-        </div>
-        <div class="flex justify-between text-[11px]">
-          <span class="text-slate-300">연타 빈도 / 누적 에너지:</span>
-          <span id="val-freq-total" class="font-mono-num font-black text-rose-300">0.0 Hz · 0 J</span>
-        </div>
-        <div class="flex justify-between text-[11px]">
-          <span class="text-slate-300">근피로도 (속도 유지율):</span>
-          <span id="val-fatigue" class="font-mono-num font-black text-amber-200">100% (최상)</span>
-        </div>
-      </div>
-
-      <!-- 2D Mini Live Waveform Mirror (Synced with 3D Wall Graph) -->
-      <div class="rounded-xl bg-slate-950/90 border border-sky-400/25 p-1.5">
-        <div class="flex justify-between text-[10px] text-sky-300 font-bold mb-1">
-          <span>📈 실시간 주먹 속력·충격량 파형</span>
-          <span id="lbl-haptic-level" class="font-mono-num text-rose-300">진동: 0%</span>
-        </div>
-        <canvas id="mini-wave-canvas" width="260" height="58" class="w-full h-[58px] rounded-lg bg-slate-900"></canvas>
-      </div>
-    </div>
-  </aside>
-
-  <!-- Right Collapsible Panel: Biomechanics & Sensor Science Card -->
-  <aside class="fixed top-24 sm:top-16 right-2 sm:right-3 z-20 w-[250px] sm:w-[278px] lab-glass rounded-2xl p-3 pointer-events-auto hidden sm:block">
-    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-sky-400/30">
-      <div class="flex items-center gap-1.5">
-        <span class="text-sm">🧬</span>
-        <h2 class="text-xs sm:text-sm font-extrabold text-cyan-200">신체 움직임 & 센서 과학 원리</h2>
-      </div>
-      <button id="btn-toggle-right" type="button" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-sky-500/30 text-slate-200 font-black text-xs flex items-center justify-center cursor-pointer">−</button>
-    </div>
-
-    <div id="right-panel-body" class="mt-2 space-y-2 text-[11px] text-slate-200 leading-relaxed">
-      <div class="rounded-xl bg-slate-950/90 border border-sky-400/30 p-2">
-        <div class="font-extrabold text-sky-300 mb-0.5">1. 6DoF 위치·IMU 센서 샘플링</div>
-        <p>VR 컨트롤러의 3차원 위치($x,y,z$)를 프레임 간격($\Delta t$)마다 미분하여 주먹의 순간 속력($v = \frac{\Delta s}{\Delta t}$)과 충격량을 산출합니다.</p>
-      </div>
-      <div class="rounded-xl bg-slate-950/90 border border-emerald-400/30 p-2">
-        <div class="font-extrabold text-emerald-300 mb-0.5">2. 신경계 반응 경로 & 길항 작용</div>
-        <p>과녁 색상 판별은 <strong>눈 → 대뇌 → 척수 → 운동신경</strong>을 거치는 의식적 반응이며, 펀치를 뻗을 때 <strong>상완삼두근(수축)</strong>과 <strong>상완이두근(이완)</strong>이 반대로 작용합니다.</p>
-      </div>
-      <div class="rounded-xl bg-slate-950/90 border border-rose-400/30 p-2">
-        <div class="font-extrabold text-rose-300 mb-0.5">3. 운동에너지($E_k = \frac{1}{2}mv^2$) & 햅틱</div>
-        <p>주먹 속력이 2배 빨라지면 충격 에너지는 <strong>4배</strong> 증가하며, 타격 순간 컨트롤러 햅틱 모터가 충격량에 비례해 진동합니다.</p>
-      </div>
-    </div>
-  </aside>
-
-  <!-- Bottom Action Controls (PC / Mobile / Tablet Punch Triggers) -->
-  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[95vw] max-w-2xl flex items-center justify-center gap-2 pointer-events-auto">
-    <button id="btn-punch-left" type="button" class="flex-1 py-3.5 rounded-2xl font-black text-sm sm:text-base text-white bg-gradient-to-r from-blue-600 to-sky-500 border border-sky-300/60 shadow-xl shadow-blue-600/35 active:scale-95 transition cursor-pointer">
-      🤛 왼손 잽 [좌클릭 / A]
-    </button>
-    <button id="btn-punch-rapid" type="button" class="lab-glass border-amber-400/60 hover:border-amber-300 active:scale-95 transition rounded-2xl px-3.5 py-3.5 text-xs sm:text-sm font-extrabold text-amber-200 cursor-pointer">
-      ⚡ 양손 연타 [Space]
-    </button>
-    <button id="btn-punch-right" type="button" class="flex-1 py-3.5 rounded-2xl font-black text-sm sm:text-base text-white bg-gradient-to-r from-rose-600 to-red-500 border border-rose-300/60 shadow-xl shadow-rose-600/35 active:scale-95 transition cursor-pointer">
-      🤜 오른손 스트레이트 [우클릭 / D]
-    </button>
-  </div>
-
-  <!-- Post-Experiment Scientific Analysis Report Modal -->
-  <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="lab-glass rounded-3xl max-w-xl w-full p-5 sm:p-6 border-2 border-sky-400 shadow-2xl text-center max-h-[92vh] overflow-y-auto slim-scroll">
-      <div class="flex justify-end">
-        <button id="btn-close-report" type="button" class="w-8 h-8 rounded-full bg-slate-900 hover:bg-rose-500 text-white border border-slate-700 font-black text-sm cursor-pointer">✕</button>
-      </div>
-      <div class="text-4xl sm:text-5xl mb-1">🏅🔬</div>
-      <span id="rep-grade" class="px-3 py-1 rounded-full text-xs font-black bg-sky-400 text-slate-950">
-        종합 등급: S (엘리트 스포츠 과학 피험자)
-      </span>
-      <h2 id="rep-title" class="text-xl sm:text-2xl font-black text-white mt-2">VR 스포츠 과학 연구소 측정 리포트</h2>
-
-      <div class="grid grid-cols-3 gap-2 my-3.5 text-xs">
-        <div class="rounded-2xl bg-slate-950/90 border border-sky-400/30 p-2.5">
-          <div id="rep-box1-lbl" class="text-slate-400">평균 반응시간</div>
-          <div id="rep-box1-val" class="font-mono-num text-base font-black text-sky-300 mt-0.5">218 ms</div>
-        </div>
-        <div class="rounded-2xl bg-slate-950/90 border border-amber-400/30 p-2.5">
-          <div id="rep-box2-lbl" class="text-slate-400">최고 / 평균 주먹속도</div>
-          <div id="rep-box2-val" class="font-mono-num text-sm font-black text-amber-300 mt-0.5">34.2 / 27.5 km/h</div>
-        </div>
-        <div class="rounded-2xl bg-slate-950/90 border border-emerald-400/30 p-2.5">
-          <div id="rep-box3-lbl" class="text-slate-400">정확도 / 연타빈도</div>
-          <div id="rep-box3-val" class="font-mono-num text-sm font-black text-emerald-300 mt-0.5">91% · 4.2 Hz</div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2 mb-3.5 text-xs">
-        <div class="rounded-2xl bg-slate-950/90 border border-cyan-400/30 p-2.5">
-          <div class="text-slate-400">총 타격 횟수 / 누적 에너지</div>
-          <div id="rep-box4-val" class="font-mono-num text-sm font-black text-cyan-300 mt-0.5">10회 · 164 J</div>
-        </div>
-        <div class="rounded-2xl bg-slate-950/90 border border-rose-400/30 p-2.5">
-          <div class="text-slate-400">근피로도 (전반 vs 후반 속도)</div>
-          <div id="rep-box5-val" class="font-mono-num text-sm font-black text-rose-300 mt-0.5">94% 유지 (우수)</div>
-        </div>
-      </div>
-
-      <div id="rep-science-summary" class="rounded-2xl bg-slate-950/90 border border-sky-400/35 p-3 text-left text-xs text-slate-200 leading-relaxed mb-4 space-y-1">
-        <div class="font-extrabold text-sky-300">📊 센서 데이터 및 생체역학 분석 소견</div>
-        <p>6DoF 위치 센서로 수집된 주먹 궤적과 충격 파형 분석 결과, 시각 자극 인지 후 대뇌 명령 전달 및 상완삼두근의 폭발적 신전 속도가 안정적으로 유지되었습니다.</p>
-      </div>
-
-      <button id="btn-retry-modal" type="button" class="w-full py-3 rounded-2xl font-extrabold text-sm text-slate-950 bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300 hover:brightness-110 transition cursor-pointer">
-        🔄 다시 측정하기
-      </button>
-    </div>
-  </div>
-
-  <!-- Science & Sensor Guide Modal -->
-  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="lab-glass rounded-3xl max-w-xl w-full p-5 sm:p-6 border border-sky-400/50 shadow-2xl">
-      <div class="flex items-start justify-between gap-2 mb-3">
-        <div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/20 text-sky-300 border border-sky-400/40">
-            중학교 3학년 과학 · 스포츠 생체역학 & 센서 공학
-          </span>
-          <h2 class="text-base sm:text-xl font-extrabold text-white mt-1">🔬 VR 스포츠 과학 연구소 체험 안내</h2>
-        </div>
-        <button id="btn-close-guide" type="button" class="w-8 h-8 rounded-full bg-slate-900 hover:bg-rose-500 text-white border border-slate-700 font-black text-sm cursor-pointer">✕</button>
-      </div>
-
-      <div class="space-y-2.5 text-xs text-slate-200 leading-relaxed mb-4">
-        <div class="rounded-2xl bg-slate-950/90 p-3 border border-sky-400/30">
-          <div class="font-extrabold text-sky-300 mb-0.5">1. VR 컨트롤러 6DoF 센서 데이터 수집 원리</div>
-          <p>Meta Quest 3 컨트롤러는 적외선 LED 추적과 내부 IMU(관성측정장치: 가속도계·자이로스코프)를 융합해 초당 수십~수백 회 위치 변화량($\Delta s$)을 측정하고, $v = \frac{\Delta s}{\Delta t}$로 주먹 동작 속도를 계산합니다.</p>
-        </div>
-        <div class="rounded-2xl bg-slate-950/90 p-3 border border-amber-400/30">
-          <div class="font-extrabold text-amber-300 mb-0.5">2. 운동에너지 ($E_k = \frac{1}{2}mv^2$) 및 컨트롤러 햅틱 진동</div>
-          <p>팔과 글러브의 유효 질량($m \approx 2.6\text{ kg}$)에 주먹 속력($v$)의 제곱을 곱해 타격 운동에너지를 구하며, 충격량이 클수록 컨트롤러 햅틱 모터의 진폭과 지속시간이 비례해 강해집니다.</p>
-        </div>
-        <div class="rounded-2xl bg-slate-950/90 p-3 border border-emerald-400/30">
-          <div class="font-extrabold text-emerald-300 mb-0.5">3. 플랫폼별 조작 방법</div>
-          <p>• <strong>Meta Quest 3:</strong> [VR 입장] 후 양손 복싱 글러브로 샌드백을 실제처럼 펀치하며, 컨트롤러 레이저와 트리거로 연구소 앞 3D 홀로그램 버튼도 직접 누를 수 있습니다.<br/>
-          • <strong>PC / 모바일:</strong> 화면 조준 후 좌클릭·A(왼손 잽), 우클릭·D(오른손 스트레이트), Q/E(어퍼컷), Space(빠른 양손 연타).</p>
-        </div>
-      </div>
-
-      <button id="btn-start-from-guide" type="button" class="w-full py-3 rounded-2xl font-extrabold text-sm text-slate-950 bg-gradient-to-r from-sky-400 to-emerald-300 cursor-pointer">
-        🥊 연구소 실험 시작하기
-      </button>
-    </div>
-  </div>
-
-  <script>
-    /**
-     * ============================================================================
-     * VR 스포츠 과학 연구소 (VR Sports Science Lab)
-     * - Middle School Grade 3 Science & Sports Biomechanics WebXR Experience
-     * - 6DoF Controller Velocity Tracking, Reaction Time (ms), Target Accuracy (%),
-     *   Timed Heavy-Bag Rush Frequency (Hz), Kinetic Energy (Ek = 1/2 mv^2),
-     *   Muscle Fatigue Index, and Velocity-Proportional Haptic Feedback
-     * - PC, Mobile/Tablet Touch, and Meta Quest 3 WebXR ('immersive-vr') Support
-     * ============================================================================
-     */
-    (function () {
-      'use strict';
-
-      if (typeof THREE === 'undefined') {
-        console.error('Three.js r128 failed to load.');
-        return;
-      }
-
-      // ------------------------------------------------------------------------
-      // 1. CONSTANTS & LABORATORY SIMULATION STATE
-      // ------------------------------------------------------------------------
-      const EFFECTIVE_ARM_MASS = 2.6; // kg (Effective punch mass of fist + forearm + glove)
-      const BAG_RADIUS = 0.24;
-      const BAG_HEIGHT = 1.18;
-
-      const state = {
-        mode: 'reaction',          // 'reaction' | 'rush' | 'combined'
-        phase: 'idle',             // 'idle' | 'waiting' | 'target_lit' | 'running' | 'finished'
-        seatedHeight: false,       // false: Standing (bag center Y=1.35m), true: Seated (bag center Y=1.02m)
-        soundEnabled: true,
-        inVR: false,
-        // Mode 1: Reaction & Accuracy (10 Trials)
-        trialCount: 0,
-        maxTrials: 10,
-        waitTimer: 0,
-        targetLitTimestamp: 0,
-        activeTargetHand: 'left',  // 'left' | 'right'
-        targetLocalPos: new THREE.Vector3(0, 0, BAG_RADIUS),
-        // Mode 2 & 3: Timed Rush / Combined Challenge
-        rushDuration: 15,          // 15s or 30s
-        timeLeft: 15.0,
-        combinedSubPhase: 'rush',  // Alternates 'rush' and 'target' in Mode 3
-        combinedSwitchTimer: 0,
-        // Telemetry Records
-        hits: [],                  // { hand, speedMs, speedKmh, ekJ, reactMs, accuracyPct, timestamp }
-        peakSpeedMs: 0,
-        totalEnergyJ: 0,
-        lastHapticPct: 0,
-        // Aim & Desktop Punch Animation
-        aimX: 0.0,
-        aimY: 1.35,
-        desktopPunches: {
-          left: { active: false, t: 0, uppercut: false },
-          right: { active: false, t: 0, uppercut: false }
-        },
-        // Heavy Bag Pendulum Physics (Angular displacement & angular velocity)
-        bagAngleX: 0,
-        bagAngleZ: 0,
-        bagVelX: 0,
-        bagVelZ: 0,
-        // Live Sensor Waveform Buffer (140 samples)
-        waveSamples: new Array(140).fill(0),
-        impulseSamples: new Array(140).fill(0)
-      };
-
-      // ------------------------------------------------------------------------
-      // 2. WEB AUDIO API SYNTHESIZER (LEATHER THUD, SIGNAL BEEP, BOXING BELL)
-      // ------------------------------------------------------------------------
-      class LabAudioEngine {
-        constructor() {
-          this.ctx = null;
-        }
-        unlock() {
-          if (!state.soundEnabled) return;
-          if (!this.ctx) {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) this.ctx = new AC();
-          }
-          if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-          }
-        }
-        playHeavyBagPunch(powerNorm = 0.7) {
-          if (!state.soundEnabled) return;
-          this.unlock();
-          if (!this.ctx) return;
-          const now = this.ctx.currentTime;
-          const amp = Math.min(1.0, Math.max(0.25, powerNorm));
-
-          // Low leather thump
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(145 + amp * 45, now);
-          osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.32 * amp, now + 0.008);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.17);
-
-          // Crisp leather snap noise burst
-          const len = Math.floor(this.ctx.sampleRate * 0.07);
-          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-          const d = buf.getChannelData(0);
-          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
-          const src = this.ctx.createBufferSource();
-          src.buffer = buf;
-          const flt = this.ctx.createBiquadFilter();
-          flt.type = 'bandpass';
-          flt.frequency.value = 950 + amp * 600;
-          const ng = this.ctx.createGain();
-          ng.gain.value = 0.18 * amp;
-          src.connect(flt);
-          flt.connect(ng);
-          ng.connect(this.ctx.destination);
-          src.start(now);
-        }
-        playStimulusCue(isRightHand) {
-          if (!state.soundEnabled) return;
-          this.unlock();
-          if (!this.ctx) return;
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(isRightHand ? 880 : 660, now);
-          g.gain.setValueAtTime(0.001, now);
-          g.gain.linearRampToValueAtTime(0.11, now + 0.01);
-          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
-          osc.connect(g);
-          g.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.15);
-        }
-        playBoxingBell() {
-          if (!state.soundEnabled) return;
-          this.unlock();
-          if (!this.ctx) return;
-          const now = this.ctx.currentTime;
-          [830, 1245, 1660].forEach((freq, i) => {
-            const osc = this.ctx.createOscillator();
-            const g = this.ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now);
-            g.gain.setValueAtTime(0.001, now);
-            g.gain.linearRampToValueAtTime(0.14 / (i + 1), now + 0.012);
-            g.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
-            osc.connect(g);
-            g.connect(this.ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.9);
-          });
-        }
-      }
-      const audio = new LabAudioEngine();
-
-      // ------------------------------------------------------------------------
-      // 3. THREE.JS SPORTS SCIENCE LABORATORY & HEAVY BAG RIG
-      // ------------------------------------------------------------------------
-      const container = document.getElementById('canvas-wrap');
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x060b16);
-      scene.fog = new THREE.FogExp2(0x060b16, 0.032);
-
-      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 120);
-      camera.position.set(0, 1.52, 1.48);
-      camera.lookAt(0, 1.35, -0.75);
-
-      const playerRig = new THREE.Group();
-      playerRig.position.set(0, 0, 0.72);
-      scene.add(playerRig);
-
-      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.xr.enabled = true;
-      container.appendChild(renderer.domElement);
-
-      // High-Tech Laboratory Lighting
-      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.95);
-      scene.add(hemiLight);
-
-      const spotLight = new THREE.SpotLight(0xffffff, 1.65, 22, Math.PI * 0.35, 0.45);
-      spotLight.position.set(0, 4.4, 1.6);
-      spotLight.target.position.set(0, 1.3, -0.75);
-      scene.add(spotLight, spotLight.target);
-
-      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
-      rimLight.position.set(-3, 2.5, -2.5);
-      scene.add(rimLight);
-
-      // Laboratory Shock-Absorbing Hex Grid Floor
-      const gridHelper = new THREE.GridHelper(16, 32, 0x0284c7, 0x1e293b);
-      scene.add(gridHelper);
-
-      const labFloor = new THREE.Mesh(
-        new THREE.CircleGeometry(8.5, 48),
-        new THREE.MeshStandardMaterial({ color: 0x0b1221, roughness: 0.75, metalness: 0.2 })
-      );
-      labFloor.rotation.x = -Math.PI * 0.5;
-      labFloor.position.y = -0.005;
-      scene.add(labFloor);
-
-      // Stance Footwork Ring on Floor
-      const stanceRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.52, 36),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
-      );
-      stanceRing.rotation.x = -Math.PI * 0.5;
-      stanceRing.position.set(0, 0.005, 0.55);
-      scene.add(stanceRing);
-
-      // Steel Sensor Rig Frame Supporting the Heavy Bag
-      const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.32 });
-      const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 0.12), frameMat);
-      leftPost.position.set(-1.05, 1.425, -0.75);
-      const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 0.12), frameMat);
-      rightPost.position.set(1.05, 1.425, -0.75);
-      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 0.16), frameMat);
-      topBeam.position.set(0, 2.82, -0.75);
-      scene.add(leftPost, rightPost, topBeam);
-
-      // Heavy Bag Pendulum Pivot Group (Hangs from topBeam at Z = -0.75)
-      const bagPivot = new THREE.Group();
-      bagPivot.position.set(0, 2.75, -0.75);
-      scene.add(bagPivot);
-
-      // Suspension Chain & Swivel
-      const chainMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 })
-      );
-      chainMesh.position.y = -0.325;
-      bagPivot.add(chainMesh);
-
-      // Heavy Bag Body with Sensor Stripe Texture
-      function createHeavyBagTexture() {
-        const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 512;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(0, 0, 512, 512);
-
-        // Sensor Grid Lines
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
-        ctx.lineWidth = 2;
-        for (let y = 32; y < 512; y += 48) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(512, y);
-          ctx.stroke();
-        }
-        // Center Red/Cyan Impact Zone Band
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
-        ctx.fillRect(0, 180, 512, 150);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(4, 180, 504, 150);
-
-        ctx.fillStyle = '#e0f2fe';
-        ctx.font = 'bold 26px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('VR SPORTS SCIENCE LAB · IMPACT SENSOR', 256, 265);
-        return new THREE.CanvasTexture(c);
-      }
-
-      const bagBodyGroup = new THREE.Group();
-      bagBodyGroup.position.y = -1.38; // Center at Y = 2.75 - 1.38 = 1.37m (Standing)
-      bagPivot.add(bagBodyGroup);
-
-      const heavyBagMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(BAG_RADIUS, BAG_RADIUS, BAG_HEIGHT, 32),
-        new THREE.MeshStandardMaterial({ map: createHeavyBagTexture(), roughness: 0.42, metalness: 0.18 })
-      );
-      bagBodyGroup.add(heavyBagMesh);
-
-      const bagTopCap = new THREE.Mesh(
-        new THREE.SphereGeometry(BAG_RADIUS, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
-      );
-      bagTopCap.position.y = BAG_HEIGHT * 0.5;
-      bagBodyGroup.add(bagTopCap);
-
-      const bagBottomCap = new THREE.Mesh(
-        new THREE.SphereGeometry(BAG_RADIUS, 24, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
-      );
-      bagBottomCap.position.y = -BAG_HEIGHT * 0.5;
-      bagBodyGroup.add(bagBottomCap);
-
-      // Reaction Target Bullseye Ring Mounted on Heavy Bag Surface
-      const targetMarker = new THREE.Group();
-      const targetOuter = new THREE.Mesh(
-        new THREE.RingGeometry(0.085, 0.115, 28),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
-      );
-      const targetInner = new THREE.Mesh(
-        new THREE.CircleGeometry(0.042, 20),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
-      );
-      targetInner.position.z = 0.004;
-      targetMarker.add(targetOuter, targetInner);
-      targetMarker.visible = false;
-      bagBodyGroup.add(targetMarker);
-
-      // Desktop Aim Reticle on Heavy Bag
-      const aimReticle = new THREE.Mesh(
-        new THREE.RingGeometry(0.024, 0.036, 20),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
-      );
-      aimReticle.position.set(0, 1.37, -0.75 + BAG_RADIUS + 0.015);
-      scene.add(aimReticle);
-
-      // Impact Shockwave Rings & Spark Particles
-      const shockwaves = [];
-      const sparks = [];
-
-      function spawnImpactVFX(worldPos, colorHex, powerNorm) {
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.04, 0.075, 28),
-          new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-        );
-        ring.position.copy(worldPos);
-        ring.lookAt(worldPos.x, worldPos.y, worldPos.z + 1);
-        ring.userData.life = 0.42;
-        ring.userData.maxScale = 2.6 + powerNorm * 3.2;
-        scene.add(ring);
-        shockwaves.push(ring);
-
-        const count = Math.floor(8 + powerNorm * 14);
-        for (let i = 0; i < count; i++) {
-          const sp = new THREE.Mesh(
-            new THREE.SphereGeometry(0.014, 6, 6),
-            new THREE.MeshBasicMaterial({ color: colorHex })
-          );
-          sp.position.copy(worldPos);
-          sp.userData.vel = new THREE.Vector3(
-            (Math.random() - 0.5) * 3.2,
-            (Math.random() - 0.2) * 3.0,
-            0.5 + Math.random() * 2.4
-          );
-          sp.userData.life = 0.35 + Math.random() * 0.2;
-          scene.add(sp);
-          sparks.push(sp);
-        }
-      }
-
-      // ------------------------------------------------------------------------
-      // 4. 3D WALL HOLOGRAM TELEMETRY DISPLAY (LIVE WAVEFORM & SCIENCE CARD)
-      // ------------------------------------------------------------------------
-      const holoCanvas = document.createElement('canvas');
-      holoCanvas.width = 1024;
-      holoCanvas.height = 512;
-      const holoCtx = holoCanvas.getContext('2d');
-      const holoTex = new THREE.CanvasTexture(holoCanvas);
-
-      const wallScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.6, 1.8),
-        new THREE.MeshBasicMaterial({ map: holoTex, transparent: true, opacity: 0.94 })
-      );
-      wallScreen.position.set(0, 1.75, -2.55);
-      scene.add(wallScreen);
-
-      const wallFrame = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.PlaneGeometry(3.66, 1.86)),
-        new THREE.LineBasicMaterial({ color: 0x38bdf8 })
-      );
-      wallFrame.position.copy(wallScreen.position);
-      scene.add(wallFrame);
-
-      // 3D Interactive VR Floating Menu Panel (Clickable with Quest 3 Laser + Trigger!)
-      const vrButtons = []; // { mesh, action, baseColor }
-      const vrMenuGroup = new THREE.Group();
-      vrMenuGroup.position.set(1.42, 1.38, -0.45);
-      vrMenuGroup.rotation.y = -0.62;
-      scene.add(vrMenuGroup);
-
-      function add3DVRButton(label, yOffset, colorHex, actionFn) {
-        const c = document.createElement('canvas');
-        c.width = 360;
-        c.height = 84;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, 360, 84);
-        ctx.strokeStyle = colorHex;
-        ctx.lineWidth = 6;
-        ctx.strokeRect(4, 4, 352, 76);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 28px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, 180, 52);
-
-        const mesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.76, 0.18),
-          new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
-        );
-        mesh.position.set(0, yOffset, 0);
-        vrMenuGroup.add(mesh);
-        vrButtons.push({ mesh, action: actionFn });
-      }
-
-      add3DVRButton('▶ 실험 시작 / 재시작', 0.34, '#38bdf8', () => startExperiment());
-      add3DVRButton('⚡ 모드1: 반응속도 (10회)', 0.12, '#60a5fa', () => switchMode('reaction'));
-      add3DVRButton('🔥 모드2: 제한시간 연타', -0.10, '#f43f5e', () => switchMode('rush'));
-      add3DVRButton('↕️ 샌드백 높이 조절', -0.32, '#fbbf24', () => toggleBagHeight());
-
-      const miniCanvas = document.getElementById('mini-wave-canvas');
-      const miniCtx = miniCanvas.getContext('2d');
-
-      function drawTelemetryWaveforms() {
-        // 1. Mini 2D HUD Waveform
-        const mw = miniCanvas.width;
-        const mh = miniCanvas.height;
-        miniCtx.fillStyle = '#091122';
-        miniCtx.fillRect(0, 0, mw, mh);
-
-        miniCtx.strokeStyle = '#38bdf8';
-        miniCtx.lineWidth = 2;
-        miniCtx.beginPath();
-        const len = state.waveSamples.length;
-        for (let i = 0; i < len; i++) {
-          const x = (i / (len - 1)) * mw;
-          const vNorm = Math.min(1, state.waveSamples[i] / 14.0);
-          const y = mh - 6 - vNorm * (mh - 12);
-          if (i === 0) miniCtx.moveTo(x, y);
-          else miniCtx.lineTo(x, y);
-        }
-        miniCtx.stroke();
-
-        // Impulse spikes in rose
-        miniCtx.strokeStyle = '#fb7185';
-        miniCtx.lineWidth = 1.5;
-        for (let i = 0; i < len; i++) {
-          if (state.impulseSamples[i] > 0) {
-            const x = (i / (len - 1)) * mw;
-            const h = Math.min(mh - 6, (state.impulseSamples[i] / 250) * (mh - 8));
-            miniCtx.beginPath();
-            miniCtx.moveTo(x, mh);
-            miniCtx.lineTo(x, mh - h);
-            miniCtx.stroke();
-          }
-        }
-
-        // 2. Large 3D Laboratory Hologram Monitor
-        const ctx = holoCtx;
-        ctx.fillStyle = '#070f20';
-        ctx.fillRect(0, 0, 1024, 512);
-        ctx.strokeStyle = '#0ea5e9';
-        ctx.lineWidth = 6;
-        ctx.strokeRect(6, 6, 1012, 500);
-
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = 'bold 26px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('VR SPORTS SCIENCE LAB  |  실시간 6DoF 센서 파형 & 생체역학 모니터', 28, 46);
-
-        // Graph Box (Left Half)
-        ctx.fillStyle = '#0b162c';
-        ctx.fillRect(28, 66, 560, 310);
-        ctx.strokeStyle = '#1e3a5f';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(28, 66, 560, 310);
-
-        // Velocity Curve
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        for (let i = 0; i < len; i++) {
-          const gx = 36 + (i / (len - 1)) * 544;
-          const vNorm = Math.min(1, state.waveSamples[i] / 14.0);
-          const gy = 366 - vNorm * 280;
-          if (i === 0) ctx.moveTo(gx, gy);
-          else ctx.lineTo(gx, gy);
-        }
-        ctx.stroke();
-
-        // Impact Impulse Spikes
-        ctx.strokeStyle = '#f43f5e';
-        ctx.lineWidth = 3;
-        for (let i = 0; i < len; i++) {
-          if (state.impulseSamples[i] > 0) {
-            const gx = 36 + (i / (len - 1)) * 544;
-            const sh = Math.min(280, (state.impulseSamples[i] / 250) * 280);
-            ctx.beginPath();
-            ctx.moveTo(gx, 368);
-            ctx.lineTo(gx, 368 - sh);
-            ctx.stroke();
-          }
-        }
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('파란선: 주먹 동작 속력 v(t) [m/s]   |   빨간 스파이크: 타격 운동에너지 Ek [J]', 34, 405);
-
-        // Right Half: Live Numeric Telemetry & Biomechanics Diagram
-        ctx.fillStyle = '#0b162c';
-        ctx.fillRect(608, 66, 388, 310);
-        ctx.strokeStyle = '#1e3a5f';
-        ctx.strokeRect(608, 66, 388, 310);
-
-        const lastHit = state.hits[state.hits.length - 1];
-        const peakKmh = (state.peakSpeedMs * 3.6).toFixed(1);
-        const lastKmh = lastHit ? lastHit.speedKmh.toFixed(1) : '0.0';
-        const lastReact = lastHit && lastHit.reactMs ? `${lastHit.reactMs} ms` : '--- ms';
-        const lastAcc = lastHit && lastHit.accuracyPct ? `${lastHit.accuracyPct}%` : '--- %';
-
-        ctx.fillStyle = '#fbbf24';
-        ctx.font = 'bold 24px sans-serif';
-        ctx.fillText(`최근 주먹 속도: ${lastKmh} km/h`, 628, 112);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillText(`최고 주먹 속도: ${peakKmh} km/h`, 628, 154);
-        ctx.fillStyle = '#34d399';
-        ctx.fillText(`시각 반응시간: ${lastReact}`, 628, 196);
-        ctx.fillStyle = '#f472b6';
-        ctx.fillText(`과녁 정확도: ${lastAcc}`, 628, 238);
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText(`총 타격수: ${state.hits.length}회 (${Math.round(state.totalEnergyJ)} J)`, 628, 280);
-
-        ctx.fillStyle = '#7dd3fc';
-        ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('• 센서 원리: 6DoF 위치 샘플링 v = Δs/Δt', 628, 326);
-        ctx.fillText('• 근육 원리: 상완삼두근 수축 · 이두근 이완', 628, 356);
-
-        // Bottom Principle Strip
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(28, 424, 968, 62);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = 'bold 20px sans-serif';
-        ctx.fillText('신경 전달: 눈(자극) → 시각신경 → 대뇌(과녁 판단) → 척수 → 운동신경 → 팔 근육 수축 → 햅틱 피드백', 42, 462);
-
-        holoTex.needsUpdate = true;
-      }
-
-      // ------------------------------------------------------------------------
-      // 5. 3D BOXING GLOVES (DESKTOP & META QUEST 3 CONTROLLERS) + HAPTICS
-      // ------------------------------------------------------------------------
-      function createBoxingGloveMesh(isRight) {
-        const grp = new THREE.Group();
-        const leatherMat = new THREE.MeshStandardMaterial({
-          color: isRight ? 0xef4444 : 0x2563eb,
-          roughness: 0.35,
-          metalness: 0.15
-        });
-        const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
-
-        const fist = new THREE.Mesh(new THREE.SphereGeometry(0.088, 18, 16), leatherMat);
-        fist.scale.set(0.95, 0.88, 1.18);
-        grp.add(fist);
-
-        const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), leatherMat);
-        thumb.position.set(isRight ? -0.068 : 0.068, -0.015, -0.02);
-        grp.add(thumb);
-
-        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.09, 16), cuffMat);
-        cuff.rotation.x = Math.PI * 0.5;
-        cuff.position.z = 0.095;
-        grp.add(cuff);
-
-        return grp;
-      }
-
-      // Desktop / Mobile 3D Boxing Gloves
-      const desktopLeftGlove = createBoxingGloveMesh(false);
-      const desktopRightGlove = createBoxingGloveMesh(true);
-      scene.add(desktopLeftGlove, desktopRightGlove);
-
-      // Meta Quest 3 WebXR Controllers & Laser Pointers
-      const vrControllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
-      const vrGloves = [];
-      const vrLasers = [];
-
-      vrControllers.forEach((ctrl, idx) => {
-        playerRig.add(ctrl);
-        const isRight = idx === 1;
-        const glove = createBoxingGloveMesh(isRight);
-        ctrl.add(glove);
-        vrGloves.push(glove);
-
-        const laser = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -4)]),
-          new THREE.LineBasicMaterial({ color: isRight ? 0xf87171 : 0x38bdf8, transparent: true, opacity: 0.55 })
-        );
-        ctrl.add(laser);
-        vrLasers.push(laser);
-      });
-
-      // Dual-Standard Haptic Feedback (Meta Quest 3 hapticActuators + vibrationActuator + Mobile)
-      function triggerControllerHaptics(hand, powerNorm) {
-        const intensity = Math.min(1.0, Math.max(0.25, powerNorm));
-        const durationMs = Math.round(45 + intensity * 95);
-        state.lastHapticPct = Math.round(intensity * 100);
-        document.getElementById('lbl-haptic-level').textContent = `진동: ${state.lastHapticPct}%`;
-
-        // Mobile browser vibration fallback
-        if (navigator.vibrate) {
-          try {
-            navigator.vibrate(durationMs);
-          } catch (_) {}
-        }
-
-        const session = renderer.xr.getSession();
-        if (!session) return;
-
-        session.inputSources.forEach((src, idx) => {
-          const isTarget =
-            hand === 'both' ||
-            (hand === 'left' && (src.handedness === 'left' || idx === 0)) ||
-            (hand === 'right' && (src.handedness === 'right' || idx === 1));
-          if (!isTarget || !src.gamepad) return;
-
-          if (src.gamepad.hapticActuators && src.gamepad.hapticActuators.length > 0) {
-            src.gamepad.hapticActuators[0].pulse(intensity, durationMs).catch(() => {});
-          }
-          if (src.gamepad.vibrationActuator && src.gamepad.vibrationActuator.playEffect) {
-            src.gamepad.vibrationActuator.playEffect('dual-rumble', {
-              startDelay: 0,
-              duration: durationMs,
-              weakMagnitude: intensity * 0.85,
-              strongMagnitude: intensity
-            }).catch(() => {});
-          }
-        });
-      }
-
-      // ------------------------------------------------------------------------
-      // 6. EXPERIMENT MODES, TARGET SPAWNING & PUNCH IMPACT PHYSICS
-      // ------------------------------------------------------------------------
-      function setBanner(main, sub, border = 'rgba(56, 189, 248, 0.6)') {
-        document.getElementById('banner-main').textContent = main;
-        document.getElementById('banner-sub').textContent = sub;
-        document.getElementById('banner-box').style.borderColor = border;
-      }
-
-      function spawnReactionTarget() {
-        const isRight = Math.random() < 0.5;
-        state.activeTargetHand = isRight ? 'right' : 'left';
-        const angle = (Math.random() - 0.5) * 0.95; // Front hemisphere of bag
-        const yOff = (Math.random() - 0.5) * 0.56;
-
-        state.targetLocalPos.set(
-          Math.sin(angle) * (BAG_RADIUS + 0.014),
-          yOff,
-          Math.cos(angle) * (BAG_RADIUS + 0.014)
-        );
-        targetMarker.position.copy(state.targetLocalPos);
-        targetMarker.lookAt(
-          targetMarker.position.x * 2,
-          targetMarker.position.y,
-          targetMarker.position.z * 2
-        );
-        targetMarker.children[0].material.color.setHex(isRight ? 0xf43f5e : 0x38bdf8);
-        targetMarker.visible = true;
-
-        state.targetLitTimestamp = performance.now();
-        audio.playStimulusCue(isRight);
-        setBanner(
-          isRight ? '🔴 오른손 과녁 점등! 오른손으로 가격!' : '🔵 왼손 과녁 점등! 왼손으로 가격!',
-          '과녁 중심을 빠르고 정확하게 타격하세요!',
-          isRight ? '#f43f5e' : '#38bdf8'
-        );
-      }
-
-      function startExperiment() {
-        audio.unlock();
-        state.hits = [];
-        state.peakSpeedMs = 0;
-        state.totalEnergyJ = 0;
-        state.trialCount = 0;
-        targetMarker.visible = false;
-        document.getElementById('report-modal').classList.add('hidden');
-
-        if (state.mode === 'reaction') {
-          state.phase = 'waiting';
-          state.waitTimer = 1.0 + Math.random() * 1.8;
-          setBanner('⏳ 집중하세요... 과녁 점등 대기 중 (1 / 10회)', '신호가 뜨면 해당 손(파랑=왼손, 빨강=오른손)으로 가격!', '#38bdf8');
-        } else if (state.mode === 'rush') {
-          state.phase = 'running';
-          state.timeLeft = state.rushDuration;
-          audio.playBoxingBell();
-          setBanner(`🔥 ${state.rushDuration}초 샌드백 연타 챌린지 시작!`, '제한시간 안에 최대한 빠르고 많이 샌드백을 두드리세요!', '#f43f5e');
-        } else {
-          state.phase = 'running';
-          state.timeLeft = 30.0;
-          state.combinedSubPhase = 'rush';
-          state.combinedSwitchTimer = 6.0;
-          audio.playBoxingBell();
-          setBanner('🔬 종합 스포츠 과학 분석 (30초) 시작!', '연타 구간과 반응속도 과녁 구간이 번갈아 진행됩니다!', '#34d399');
-        }
-        updateHUDMetrics();
-      }
-
-      function registerPunchImpact(hand, speedMs, hitWorldPos) {
-        const clampedSpeed = Math.max(3.2, Math.min(16.5, speedMs));
-        const speedKmh = clampedSpeed * 3.6;
-        const ekJ = 0.5 * EFFECTIVE_ARM_MASS * clampedSpeed * clampedSpeed;
-        const powerNorm = Math.min(1.0, (clampedSpeed - 3.0) / 10.5);
-
-        state.peakSpeedMs = Math.max(state.peakSpeedMs, clampedSpeed);
-        state.totalEnergyJ += ekJ;
-
-        // Heavy bag pendulum impulse
-        const dirX = hitWorldPos.x * 1.4 + (hand === 'left' ? 0.35 : -0.35);
-        state.bagVelX -= (1.4 + powerNorm * 2.4);
-        state.bagVelZ += dirX * (0.9 + powerNorm * 1.4);
-
-        // Waveform impulse spike
-        state.impulseSamples[state.impulseSamples.length - 1] = ekJ;
-
-        // Audio & Velocity-Proportional Controller Haptic Vibration
-        audio.playHeavyBagPunch(powerNorm);
-        triggerControllerHaptics(hand, powerNorm);
-        spawnImpactVFX(hitWorldPos, hand === 'right' ? 0xf43f5e : 0x38bdf8, powerNorm);
-
-        let reactMs = null;
-        let accuracyPct = null;
-
-        // Evaluate Target Hit in Reaction Mode or Combined Target Phase
-        const targetActive =
-          (state.mode === 'reaction' && state.phase === 'target_lit') ||
-          (state.mode === 'combined' && state.phase === 'running' && targetMarker.visible);
-
-        if (targetActive) {
-          reactMs = Math.max(110, Math.round(performance.now() - state.targetLitTimestamp));
-          const targetWorld = new THREE.Vector3();
-          targetMarker.getWorldPosition(targetWorld);
-          const distErr = hitWorldPos.distanceTo(targetWorld);
-          const handBonus = hand === state.activeTargetHand ? 1.0 : 0.65;
-          accuracyPct = Math.round(Math.max(25, Math.min(100, (1 - distErr / 0.48) * 100 * handBonus)));
-
-          targetMarker.visible = false;
-          state.trialCount++;
-
-          if (state.mode === 'reaction') {
-            if (state.trialCount >= state.maxTrials) {
-              state.hits.push({ hand, speedMs: clampedSpeed, speedKmh, ekJ, reactMs, accuracyPct, timestamp: performance.now() });
-              updateHUDMetrics();
-              finishExperiment();
-              return;
-            } else {
-              state.phase = 'waiting';
-              state.waitTimer = 1.0 + Math.random() * 1.8;
-              setBanner(
-                `✅ ${state.trialCount}/10회 측정: ${reactMs}ms · 정확도 ${accuracyPct}% (${speedKmh.toFixed(1)} km/h)`,
-                '다음 과녁 신호를 기다리세요...',
-                '#34d399'
-              );
-            }
-          } else if (state.mode === 'combined') {
-            state.combinedSubPhase = 'rush';
-            state.combinedSwitchTimer = 5.5;
-            setBanner(`⚡ 과녁 명중 (${reactMs}ms · ${accuracyPct}%)! 다시 폭풍 연타 구간!`, '양손으로 빠르게 샌드백을 두드리세요!', '#f43f5e');
-          }
-        }
-
-        state.hits.push({
-          hand,
-          speedMs: clampedSpeed,
-          speedKmh,
-          ekJ,
-          reactMs,
-          accuracyPct,
-          timestamp: performance.now()
-        });
-        updateHUDMetrics();
-      }
-
-      function updateHUDMetrics() {
-        const n = state.hits.length;
-        const last = n > 0 ? state.hits[n - 1] : null;
-
-        if (state.mode === 'reaction') {
-          document.getElementById('lbl-stat1-title').textContent = '진행 회차';
-          document.getElementById('val-stat1').textContent = `${state.trialCount} / ${state.maxTrials}회`;
-          document.getElementById('lbl-stat2-title').textContent = '최근 반응시간';
-          document.getElementById('val-stat2').textContent = last && last.reactMs ? `${last.reactMs} ms` : '--- ms';
-        } else {
-          document.getElementById('lbl-stat1-title').textContent = '누적 타격 수';
-          document.getElementById('val-stat1').textContent = `${n} 회`;
-          document.getElementById('lbl-stat2-title').textContent = '남은 시간';
-          document.getElementById('val-stat2').textContent = `${Math.max(0, state.timeLeft).toFixed(1)} s`;
-        }
-
-        document.getElementById('val-fist-kmh').textContent = last ? `${last.speedKmh.toFixed(1)} km/h` : '0.0 km/h';
-        document.getElementById('val-fist-ms').textContent = `${last ? last.speedMs.toFixed(1) : '0.0'} / ${state.peakSpeedMs.toFixed(1)} m/s`;
-        document.getElementById('val-fist-ek').textContent = last ? `${last.ekJ.toFixed(1)} J` : '0.0 J';
-
-        const accList = state.hits.map((h) => h.accuracyPct).filter((v) => typeof v === 'number');
-        const avgAcc = accList.length > 0 ? Math.round(accList.reduce((a, b) => a + b, 0) / accList.length) : null;
-        document.getElementById('val-accuracy').textContent = avgAcc !== null ? `${avgAcc} %` : '--- %';
-
-        const elapsedSec = state.mode === 'reaction'
-          ? Math.max(1, state.trialCount * 2.2)
-          : Math.max(0.5, (state.mode === 'rush' ? state.rushDuration : 30) - state.timeLeft);
-        const hz = (n / elapsedSec).toFixed(1);
-        document.getElementById('val-freq-total').textContent = `${hz} Hz · ${Math.round(state.totalEnergyJ)} J`;
-
-        // Muscle Fatigue Index (First half vs second half punch velocity retention)
-        let retention = 100;
-        if (n >= 6) {
-          const half = Math.floor(n / 2);
-          const firstAvg = state.hits.slice(0, half).reduce((a, b) => a + b.speedMs, 0) / half;
-          const secondAvg = state.hits.slice(half).reduce((a, b) => a + b.speedMs, 0) / (n - half);
-          retention = Math.round(Math.min(105, Math.max(55, (secondAvg / firstAvg) * 100)));
-        }
-        document.getElementById('val-fatigue').textContent =
-          retention >= 92 ? `${retention}% (근지구력 최상)` : retention >= 80 ? `${retention}% (안정적 유지)` : `${retention}% (근피로 누적)`;
-      }
-
-      function finishExperiment() {
-        state.phase = 'finished';
-        targetMarker.visible = false;
-        audio.playBoxingBell();
-        triggerControllerHaptics('both', 0.9);
-
-        const n = state.hits.length;
-        const avgSpeedKmh = n > 0 ? (state.hits.reduce((a, b) => a + b.speedKmh, 0) / n).toFixed(1) : '0.0';
-        const peakSpeedKmh = (state.peakSpeedMs * 3.6).toFixed(1);
-
-        const reactList = state.hits.map((h) => h.reactMs).filter((v) => typeof v === 'number');
-        const avgReact = reactList.length > 0 ? Math.round(reactList.reduce((a, b) => a + b, 0) / reactList.length) : null;
-
-        const accList = state.hits.map((h) => h.accuracyPct).filter((v) => typeof v === 'number');
-        const avgAcc = accList.length > 0 ? Math.round(accList.reduce((a, b) => a + b, 0) / accList.length) : 88;
-
-        const totalDur = state.mode === 'rush' ? state.rushDuration : 30;
-        const hz = (n / totalDur).toFixed(2);
-
-        let grade = 'B (표준 스포츠 과학 피험자)';
-        if ((avgReact && avgReact < 225 && avgAcc >= 85) || Number(hz) >= 4.5) {
-          grade = 'S+ (엘리트 복싱 국가대표급 신경·근력 반응!)';
-        } else if ((avgReact && avgReact < 260) || Number(hz) >= 3.4) {
-          grade = 'S (우수한 동작 속도와 반응 신경)';
-        } else if (n >= 5) {
-          grade = 'A (안정적인 센서 측정 완료)';
-        }
-
-        document.getElementById('rep-grade').textContent = `종합 등급: ${grade}`;
-        document.getElementById('rep-box1-val').textContent = avgReact ? `${avgReact} ms` : `${n}회 연타`;
-        document.getElementById('rep-box2-val').textContent = `${peakSpeedKmh} / ${avgSpeedKmh} km/h`;
-        document.getElementById('rep-box3-val').textContent = `${avgAcc}% · ${hz} Hz`;
-        document.getElementById('rep-box4-val').textContent = `${n}회 · ${Math.round(state.totalEnergyJ)} J`;
-        document.getElementById('rep-box5-val').textContent = document.getElementById('val-fatigue').textContent;
-        document.getElementById('report-modal').classList.remove('hidden');
-      }
-
-      // ------------------------------------------------------------------------
-      // 7. MODE SWITCHING, BAG HEIGHT & MULTI-PLATFORM INPUT CONTROLS
-      // ------------------------------------------------------------------------
-      function switchMode(newMode) {
-        state.mode = newMode;
-        state.phase = 'idle';
-        targetMarker.visible = false;
-
-        const map = {
-          reaction: 'mode-btn-reaction',
-          rush: 'mode-btn-rush',
-          combined: 'mode-btn-综合'
-        };
-        Object.entries(map).forEach(([k, id]) => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          el.className = k === newMode
-            ? 'px-2.5 py-1 rounded-xl bg-sky-500 text-slate-950 transition cursor-pointer'
-            : 'px-2.5 py-1 rounded-xl bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition cursor-pointer';
-        });
-
-        document.getElementById('rush-duration-wrap').classList.toggle('hidden', newMode !== 'rush');
-        updateHUDMetrics();
-
-        if (newMode === 'reaction') {
-          setBanner('⚡ 모드 1: 반응속도 & 정확도 측정 준비', '[실험 시작] 버튼을 누르면 10회 과녁 반응 실험이 시작됩니다!');
-        } else if (newMode === 'rush') {
-          setBanner(`🔥 모드 2: 제한시간(${state.rushDuration}초) 샌드백 연타 준비`, '제한시간 안에 주먹으로 샌드백을 최대한 많이 가격하세요!');
-        } else {
-          setBanner('🔬 모드 3: 종합 스포츠 과학 정밀 분석 (30초) 준비', '폭풍 연타와 반응속도 과녁 타격을 결합하여 생체역학 리포트를 생성합니다!');
-        }
-      }
-
-      function toggleBagHeight() {
-        state.seatedHeight = !state.seatedHeight;
-        bagBodyGroup.position.y = state.seatedHeight ? -1.72 : -1.38;
-        document.getElementById('btn-bag-height').textContent = state.seatedHeight ? '↕️ 높이: 앉아서 체험' : '↕️ 높이: 서서 체험';
-      }
-
-      function triggerDesktopPunch(hand, uppercut = false) {
-        audio.unlock();
-        if (state.phase === 'idle') {
-          startExperiment();
-        }
-        const p = state.desktopPunches[hand];
-        if (p.active && p.t < 0.09) return; // Prevent unrealistic zero-ms double fire
-        p.active = true;
-        p.t = 0;
-        p.uppercut = uppercut;
-
-        const simSpeedMs = (uppercut ? 9.6 : 8.2) + Math.random() * 3.4;
-        const hitPos = new THREE.Vector3(
-          state.aimX + (hand === 'left' ? -0.04 : 0.04),
-          state.aimY + (uppercut ? 0.06 : 0),
-          -0.75 + BAG_RADIUS
-        );
-        registerPunchImpact(hand, simSpeedMs, hitPos);
-      }
-
-      document.getElementById('mode-btn-reaction').addEventListener('click', () => switchMode('reaction'));
-      document.getElementById('mode-btn-rush').addEventListener('click', () => switchMode('rush'));
-      document.getElementById('mode-btn-综合').addEventListener('click', () => switchMode('combined'));
-      document.getElementById('btn-session-start').addEventListener('click', startExperiment);
-      document.getElementById('btn-session-reset').addEventListener('click', () => switchMode(state.mode));
-      document.getElementById('btn-bag-height').addEventListener('click', toggleBagHeight);
-
-      document.getElementById('btn-dur-15').addEventListener('click', () => {
-        state.rushDuration = 15;
-        document.getElementById('btn-dur-15').className = 'px-2 py-1 rounded-lg bg-rose-500 text-white cursor-pointer';
-        document.getElementById('btn-dur-30').className = 'px-2 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer';
-        switchMode('rush');
-      });
-      document.getElementById('btn-dur-30').addEventListener('click', () => {
-        state.rushDuration = 30;
-        document.getElementById('btn-dur-30').className = 'px-2 py-1 rounded-lg bg-rose-500 text-white cursor-pointer';
-        document.getElementById('btn-dur-15').className = 'px-2 py-1 rounded-lg text-slate-300 hover:text-white cursor-pointer';
-        switchMode('rush');
-      });
-
-      document.getElementById('btn-haptic-test').addEventListener('click', () => {
-        audio.unlock();
-        audio.playHeavyBagPunch(0.95);
-        triggerControllerHaptics('both', 1.0);
-        setBanner('📳 컨트롤러 / 기기 햅틱 진동 테스트 완료!', 'Meta Quest 3 양손 컨트롤러 및 모바일 진동 모터가 작동했습니다.', '#fb7185');
-      });
-
-      document.getElementById('btn-punch-left').addEventListener('click', () => triggerDesktopPunch('left', false));
-      document.getElementById('btn-punch-right').addEventListener('click', () => triggerDesktopPunch('right', false));
-      let rapidToggle = false;
-      document.getElementById('btn-punch-rapid').addEventListener('click', () => {
-        rapidToggle = !rapidToggle;
-        triggerDesktopPunch(rapidToggle ? 'right' : 'left', false);
-      });
-
-      document.getElementById('btn-sound').addEventListener('click', (e) => {
-        state.soundEnabled = !state.soundEnabled;
-        if (state.soundEnabled) audio.unlock();
-        e.currentTarget.textContent = state.soundEnabled ? '🔊' : '🔇';
-      });
-      document.getElementById('btn-guide').addEventListener('click', () => {
-        document.getElementById('guide-modal').classList.remove('hidden');
-      });
-      document.getElementById('btn-close-guide').addEventListener('click', () => {
-        document.getElementById('guide-modal').classList.add('hidden');
-      });
-      document.getElementById('btn-start-from-guide').addEventListener('click', () => {
-        audio.unlock();
-        document.getElementById('guide-modal').classList.add('hidden');
-      });
-      document.getElementById('btn-close-report').addEventListener('click', () => {
-        document.getElementById('report-modal').classList.add('hidden');
-      });
-      document.getElementById('btn-retry-modal').addEventListener('click', startExperiment);
-
-      function bindCollapse(btnId, bodyId) {
-        const btn = document.getElementById(btnId);
-        const body = document.getElementById(bodyId);
-        if (!btn || !body) return;
-        btn.addEventListener('click', () => {
-          const hid = body.classList.toggle('hidden');
-          btn.textContent = hid ? '+' : '−';
-        });
-      }
-      bindCollapse('btn-toggle-left', 'left-panel-body');
-      bindCollapse('btn-toggle-right', 'right-panel-body');
-
-      // Pointer Aiming & Mouse Clicks
-      function updateAim(clientX, clientY) {
-        const nx = (clientX / window.innerWidth) * 2 - 1;
-        const ny = -(clientY / window.innerHeight) * 2 + 1;
-        const baseBagY = state.seatedHeight ? 1.03 : 1.37;
-        state.aimX = THREE.MathUtils.clamp(nx * 0.28, -0.21, 0.21);
-        state.aimY = THREE.MathUtils.clamp(baseBagY + ny * 0.52, baseBagY - 0.45, baseBagY + 0.45);
-        aimReticle.position.set(state.aimX, state.aimY, -0.75 + BAG_RADIUS + 0.015);
-      }
-
-      window.addEventListener('pointermove', (e) => {
-        if (!state.inVR) updateAim(e.clientX, e.clientY);
-      });
-
-      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
-      renderer.domElement.addEventListener('pointerdown', (e) => {
-        if (state.inVR) return;
-        updateAim(e.clientX, e.clientY);
-        if (e.button === 2) triggerDesktopPunch('right', false);
-        else triggerDesktopPunch('left', false);
-      });
-
-      window.addEventListener('keydown', (e) => {
-        if (e.code === 'KeyA' || e.code === 'ArrowLeft') triggerDesktopPunch('left', false);
-        else if (e.code === 'KeyD' || e.code === 'ArrowRight') triggerDesktopPunch('right', false);
-        else if (e.code === 'KeyQ') triggerDesktopPunch('left', true);
-        else if (e.code === 'KeyE') triggerDesktopPunch('right', true);
-        else if (e.code === 'Space') {
-          e.preventDefault();
-          rapidToggle = !rapidToggle;
-          triggerDesktopPunch(rapidToggle ? 'right' : 'left', false);
-        }
-      });
-
-      // ------------------------------------------------------------------------
-      // 8. META QUEST 3 WEBXR ENTRY, 6DoF FIST COLLISION & 3D LASER MENU CLICK
-      // ------------------------------------------------------------------------
-      document.getElementById('btn-vr').addEventListener('click', async () => {
-        audio.unlock();
-        if (!navigator.xr) return;
-        try {
-          if (state.inVR) {
-            const s = renderer.xr.getSession();
-            if (s) await s.end();
-            return;
-          }
-          const ok = await navigator.xr.isSessionSupported('immersive-vr');
-          if (!ok) return;
-          const session = await navigator.xr.requestSession('immersive-vr', {
-            optionalFeatures: ['local-floor', 'bounded-floor']
-          });
-          renderer.xr.setSession(session);
-        } catch (err) {
-          console.warn('WebXR unavailable:', err);
-        }
-      });
-
-      renderer.xr.addEventListener('sessionstart', () => {
-        state.inVR = true;
-        desktopLeftGlove.visible = false;
-        desktopRightGlove.visible = false;
-        vrGloves.forEach((g) => (g.visible = true));
-        document.getElementById('lbl-vr').textContent = 'VR 종료';
-      });
-      renderer.xr.addEventListener('sessionend', () => {
-        state.inVR = false;
-        desktopLeftGlove.visible = true;
-        desktopRightGlove.visible = true;
-        vrGloves.forEach((g) => (g.visible = false));
-        document.getElementById('lbl-vr').textContent = 'VR 입장 (Quest 3)';
-      });
-
-      const prevCtrlPos = [new THREE.Vector3(), new THREE.Vector3()];
-      const currCtrlPos = [new THREE.Vector3(), new THREE.Vector3()];
-      const vrCooldown = [0, 0];
-      const vrPrevTrig = [false, false];
-      const vrRaycaster = new THREE.Raycaster();
-      const _tempMat = new THREE.Matrix4();
-      const _bagWorldCenter = new THREE.Vector3();
-
-      function updateVRControllers(dt) {
-        const session = renderer.xr.getSession();
-        if (!session) return;
-
-        bagBodyGroup.getWorldPosition(_bagWorldCenter);
-        let maxCurrentVrSpeed = 0;
-
-        session.inputSources.forEach((src, idx) => {
-          if (idx > 1) return;
-          const ctrl = vrControllers[idx];
-          ctrl.getWorldPosition(currCtrlPos[idx]);
-
-          let speedMs = 0;
-          if (dt > 0.0001) {
-            speedMs = currCtrlPos[idx].distanceTo(prevCtrlPos[idx]) / dt;
-          }
-          prevCtrlPos[idx].copy(currCtrlPos[idx]);
-          maxCurrentVrSpeed = Math.max(maxCurrentVrSpeed, speedMs);
-
-          if (vrCooldown[idx] > 0) vrCooldown[idx] -= dt;
-
-          // Physical 6DoF Boxing Glove Penetration into Heavy Bag Cylinder
-          const dx = currCtrlPos[idx].x - _bagWorldCenter.x;
-          const dz = currCtrlPos[idx].z - _bagWorldCenter.z;
-          const radialHoriz = Math.hypot(dx, dz);
-          const dy = Math.abs(currCtrlPos[idx].y - _bagWorldCenter.y);
-
-          if (
-            radialHoriz <= BAG_RADIUS + 0.095 &&
-            dy <= BAG_HEIGHT * 0.55 &&
-            speedMs > 2.2 &&
-            vrCooldown[idx] <= 0
-          ) {
-            vrCooldown[idx] = 0.16;
-            const handName = src.handedness === 'left' || idx === 0 ? 'left' : 'right';
-            if (state.phase === 'idle') startExperiment();
-            registerPunchImpact(handName, speedMs, currCtrlPos[idx].clone());
-          }
-
-          // Laser Pointer Trigger Click for 3D VR Menu Buttons
-          const trigPressed = Boolean(src.gamepad && src.gamepad.buttons[0] && src.gamepad.buttons[0].pressed);
-          if (trigPressed && !vrPrevTrig[idx]) {
-            _tempMat.identity().extractRotation(ctrl.matrixWorld);
-            vrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
-            vrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(_tempMat);
-            const hits = vrRaycaster.intersectObjects(vrButtons.map((b) => b.mesh));
-            if (hits.length > 0) {
-              const found = vrButtons.find((b) => b.mesh === hits[0].object);
-              if (found) found.action();
-            }
-          }
-          vrPrevTrig[idx] = trigPressed;
-        });
-
-        state.waveSamples.push(maxCurrentVrSpeed);
-        state.waveSamples.shift();
-        state.impulseSamples.push(0);
-        state.impulseSamples.shift();
-      }
-
-      // ------------------------------------------------------------------------
-      // 9. MAIN SIMULATION LOOP
-      // ------------------------------------------------------------------------
-      const clock = new THREE.Clock();
-      let waveDrawAccum = 0;
-
-      function animate() {
-        const dt = Math.min(clock.getDelta(), 0.05);
-        const elapsed = clock.getElapsedTime();
-
-        // 1. Update VR or Desktop Gloves & 6DoF Speed Stream
-        if (state.inVR) {
-          updateVRControllers(dt);
-        } else {
-          let desktopMaxSpeed = 0;
-          ['left', 'right'].forEach((hand) => {
-            const p = state.desktopPunches[hand];
-            const glove = hand === 'left' ? desktopLeftGlove : desktopRightGlove;
-            const baseX = hand === 'left' ? -0.26 : 0.26;
-            const baseY = state.seatedHeight ? 0.96 : 1.28;
-            const baseZ = 0.35;
-
-            if (p.active) {
-              p.t += dt;
-              const u = Math.min(1.0, p.t / 0.22);
-              const ext = Math.sin(u * Math.PI);
-              desktopMaxSpeed = Math.max(desktopMaxSpeed, ext * 11.5);
-              glove.position.set(
-                THREE.MathUtils.lerp(baseX, state.aimX, ext),
-                THREE.MathUtils.lerp(baseY, state.aimY, ext) + (p.uppercut ? ext * 0.14 : 0),
-                THREE.MathUtils.lerp(baseZ, -0.75 + BAG_RADIUS + 0.04, ext)
-              );
-              if (u >= 1.0) p.active = false;
-            } else {
-              glove.position.set(
-                baseX + Math.sin(elapsed * 3.5) * 0.015,
-                baseY + Math.cos(elapsed * 4.2) * 0.015,
-                baseZ
-              );
-            }
-          });
-
-          state.waveSamples.push(desktopMaxSpeed);
-          state.waveSamples.shift();
-          state.impulseSamples.push(0);
-          state.impulseSamples.shift();
-        }
-
-        // 2. Heavy Bag Damped Pendulum Physics
-        const springK = 18.0;
-        const damping = 4.6;
-        const accX = -springK * state.bagAngleX - damping * state.bagVelX;
-        const accZ = -springK * state.bagAngleZ - damping * state.bagVelZ;
-        state.bagVelX += accX * dt;
-        state.bagVelZ += accZ * dt;
-        state.bagAngleX += state.bagVelX * dt;
-        state.bagAngleZ += state.bagVelZ * dt;
-        bagPivot.rotation.set(state.bagAngleX, 0, state.bagAngleZ);
-
-        // 3. Mode Timers & Target Spawning
-        if (state.mode === 'reaction' && state.phase === 'waiting') {
-          state.waitTimer -= dt;
-          if (state.waitTimer <= 0) {
-            state.phase = 'target_lit';
-            spawnReactionTarget();
-          }
-        } else if ((state.mode === 'rush' || state.mode === 'combined') && state.phase === 'running') {
-          state.timeLeft -= dt;
-          if (state.mode === 'combined') {
-            state.combinedSwitchTimer -= dt;
-            if (state.combinedSwitchTimer <= 0) {
-              if (state.combinedSubPhase === 'rush') {
-                state.combinedSubPhase = 'target';
-                state.combinedSwitchTimer = 4.5;
-                spawnReactionTarget();
-              } else {
-                state.combinedSubPhase = 'rush';
-                state.combinedSwitchTimer = 5.5;
-                targetMarker.visible = false;
-                setBanner('🔥 폭풍 연타 구간! 양손으로 최대한 많이 가격하세요!', '남은 시간 동안 연타 빈도(Hz)를 끌어올리세요!', '#f43f5e');
-              }
-            }
-          }
-          updateHUDMetrics();
-          if (state.timeLeft <= 0) {
-            state.timeLeft = 0;
-            finishExperiment();
-          }
-        }
-
-        // 4. Impact Shockwaves & Spark Particles
-        for (let i = shockwaves.length - 1; i >= 0; i--) {
-          const sw = shockwaves[i];
-          sw.userData.life -= dt;
-          const p = 1 - sw.userData.life / 0.42;
-          sw.scale.setScalar(1 + p * sw.userData.maxScale);
-          sw.material.opacity = Math.max(0, 1 - p);
-          if (sw.userData.life <= 0) {
-            scene.remove(sw);
-            shockwaves.splice(i, 1);
-          }
-        }
-
-        for (let i = sparks.length - 1; i >= 0; i--) {
-          const sp = sparks[i];
-          sp.userData.life -= dt;
-          sp.userData.vel.y -= 9.8 * dt;
-          sp.position.addScaledVector(sp.userData.vel, dt);
-          if (sp.userData.life <= 0) {
-            scene.remove(sp);
-            sparks.splice(i, 1);
-          }
-        }
-
-        // 5. Refresh 2D & 3D Hologram Telemetry Graph (~25fps)
-        waveDrawAccum += dt;
-        if (waveDrawAccum >= 0.04) {
-          waveDrawAccum = 0;
-          drawTelemetryWaveforms();
-        }
-
-        renderer.render(scene, camera);
-      }
-
-      window.addEventListener('resize', () => {
-        if (renderer.xr.isPresenting) return;
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-
-      window.addEventListener('load', () => {
-        vrGloves.forEach((g) => (g.visible = false));
-        switchMode('reaction');
-        drawTelemetryWaveforms();
-        renderer.setAnimationLoop(animate);
-      });
-    })();
-  </script>
-</body>
-</html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>히라가나 리듬 게임</title>
+<meta name="claude:search" content="노을 진 일본 신사에서 하는 히라가나 리듬 게임. 새끼줄을 타고 오는 종이 등불의 글자를 읽고, 등불이 고리에 들어오는 박자에 맞는 소리의 북을 친다. 아~카행부터 라~와행까지 고르거나 행을 직접 선택하고, 학번 5자리와 동물 캐릭터를 정한 뒤 오미쿠지로 결과를 본다. Hiragana rhythm game, taiko drum quiz.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;800&family=Klee+One:wght@600&display=swap">
+<style>
+:root{color-scheme:light;--ink:#2a1a1c;--red:#d2361f;--deep:#8f1f12;--paper:#fff8e8;--wood:#e8bd84;--wood2:#c98f52;--gold:#ffcf5c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#2b4c6f;color:var(--ink);font:500 16px/1.45 Hahmlet,"Apple SD Gothic Neo","Malgun Gothic",serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+[hidden]{display:none!important}
+.k{font-family:"Klee One","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;font-weight:600}
+#app{position:fixed;inset:0;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+
+/* 위쪽 */
+#head{position:absolute;left:18px;top:12px;color:#fff;text-shadow:0 2px 6px #17283d}
+h1{margin:0;font-weight:800;font-size:clamp(26px,4.6vw,46px);line-height:1.1}
+#ex{display:inline-block;margin:6px 0 0;padding:2px 12px;background:var(--paper);color:var(--ink);text-shadow:none;border-radius:4px;font-size:15px}
+#bar{position:absolute;right:10px;top:10px;display:flex;gap:6px;z-index:4}
+#bar button{width:44px;height:44px;padding:10px;border-radius:50%;background:var(--ink);color:#fff}
+#bar button[aria-pressed=false]{opacity:.6}
+#bar button[aria-pressed=false] svg{stroke:#ff9d8c}
+svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#hud{position:absolute;left:16px;top:8px;color:#fff;text-shadow:0 2px 6px #17283d}
+#score{font-size:32px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+#cname{font-size:15px}
+#prog{position:absolute;left:0;top:0;height:5px;width:100%;background:var(--gold);transform-origin:0 0;transform:scaleX(0)}
+
+/* 북 */
+#pads{position:absolute;bottom:14px;left:0;display:flex;justify-content:center;gap:8px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+#pads button{position:relative;width:var(--p);height:var(--p);flex:none;border-radius:50%;padding:0;background:radial-gradient(circle at 42% 35%,#fffaf0,#f3dcb4);border:calc(var(--p)*.09) solid var(--red);box-shadow:0 5px 0 var(--deep),0 9px 14px #0005;line-height:1.05;touch-action:none}
+#pads button::after{content:"";position:absolute;inset:0;border:3px dotted #6b4a2f;border-radius:50%}
+#pads b{display:block;font-size:calc(var(--p)*.34);font-weight:800}
+#pads b.k{font-size:calc(var(--p)*.46);font-weight:600}
+#pads small{font-size:max(13px,calc(var(--p)*.15))}
+#pads button.on{transform:translateY(4px) scale(.96);box-shadow:0 1px 0 var(--deep);background:var(--gold)}
+#pads button.bad{background:#b9b2ad}
+#pads button.good{background:#ffe48f}
+#pads i{position:absolute;left:50%;top:calc(var(--p)*-.2);transform:translateX(-50%);z-index:1;font-style:normal;font-size:13px;line-height:20px;width:22px;border-radius:4px;background:var(--ink);color:#fff}
+#pads.pop button{animation:pop .32s cubic-bezier(.2,1.5,.4,1) backwards;animation-delay:calc(var(--n)*40ms)}
+@keyframes pop{from{transform:scale(.5);opacity:0}}
+@media(hover:none){#pads i{display:none}}
+.home #pads{pointer-events:none}
+
+/* 옆 메뉴: 닫히면 나무패 머리만 보이고, 열면 왼쪽으로 차례로 펼쳐진다 */
+#menu{--w:min(290px,74vw);--peek:78px;position:absolute;right:0;top:74px;bottom:0;width:var(--w);overflow:hidden auto;padding:4px 0 12px;pointer-events:none;scrollbar-width:none;z-index:3}
+#list{display:grid;gap:5px;overflow-x:clip}
+#menu .t{pointer-events:auto;display:flex;align-items:center;width:100%;height:clamp(44px,5.8vh,60px);padding:0;text-align:left;background:linear-gradient(var(--wood),#dcaa6b);border-radius:12px 0 0 12px;box-shadow:0 3px 0 #8a5a2b,0 6px 10px #0004;transform:translateX(calc(var(--w) - var(--peek)));transition:transform .5s cubic-bezier(.16,1,.3,1);transition-delay:calc(var(--n)*45ms)}
+#menu.open .t{transform:translateX(10px)}
+#menu .t>span:first-child{flex:none;width:var(--peek);text-align:center;font-size:23px;line-height:1}
+#menu .t b{display:block;font-weight:800;font-size:17px;line-height:1.2}
+#menu .t small{display:block;font-size:14px;line-height:1.2;white-space:nowrap}
+#menu .t[aria-pressed=true]{background:var(--red);color:#fff;box-shadow:0 3px 0 var(--deep),0 6px 10px #0004}
+#menu #tog{background:var(--ink);color:#fff;box-shadow:0 3px 0 #000,0 6px 10px #0004;font-weight:800}
+#tog>span:first-child{font-size:17px!important}
+#opt{pointer-events:auto;visibility:hidden;margin:12px 0 0 10px;padding:12px;background:var(--paper);border-radius:12px 0 0 12px;clip-path:inset(0 0 0 100%);transition:clip-path .3s,visibility 0s .3s;display:grid;gap:8px}
+#menu.open #opt{visibility:visible;clip-path:inset(0);transition:clip-path .45s cubic-bezier(.2,.8,.2,1) .3s}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+.seg button{background:#f0dfc0;border-radius:8px;padding:0 2px;font-size:15px;line-height:1.2}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#rows{grid-auto-flow:row;grid-template-columns:repeat(5,minmax(0,1fr))}
+#rows .k{display:block;font-size:20px;line-height:1.1}#rows button{font-size:13px;padding:3px 0}
+#rows button[aria-pressed=true]{background:var(--red)}
+.go{width:100%;min-height:52px;background:var(--red);color:#fff;border-radius:10px;font-weight:800;font-size:21px;box-shadow:0 4px 0 var(--deep)}
+#start{position:sticky;bottom:4px}
+.go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--deep)}
+.go:disabled{background:#b5a398;box-shadow:none;cursor:default}
+.short #menu{top:62px;--peek:60px;--w:min(480px,66vw);display:grid;grid-template-columns:minmax(0,1fr) 214px;align-items:start;gap:0 8px}
+.short #list{grid-column:2;grid-row:1;--w:214px;gap:4px}.short #opt{grid-column:1;grid-row:1;margin:0;border-radius:12px}
+.short #menu .t>span:first-child{font-size:19px}.short #menu .t{height:40px;min-height:40px}.short #menu .t b{font-size:15px}.short #menu .t small{font-size:13px}
+
+/* 창 */
+.ov{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:12px;background:#1b1424b8;overflow-y:auto}
+.box{width:100%;max-width:440px;background:var(--paper);border-radius:14px;padding:20px;text-align:center}
+.box h2{margin:0 0 10px;font-size:27px;line-height:1.2;font-weight:800}
+.box p{margin:8px 0}
+.alt{width:100%;margin-top:9px;background:#f0dfc0;border-radius:10px}
+label{display:block;text-align:left;font-weight:800;margin-bottom:4px}
+#sid{width:100%;height:58px;border:3px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:800 30px Hahmlet,serif;letter-spacing:.3em;text-indent:.3em;text-align:center}
+#sid::placeholder{color:#b9aa98;font-weight:500}
+#sid[aria-invalid=true]{border-color:var(--red)}
+#serr{color:#b3240f;font-size:15px;margin:4px 0 0;text-align:left;min-height:22px}
+#who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:4px 0 12px}
+#who button{padding:4px 2px 8px;border-radius:10px;background:#f0dfc0;line-height:1.2;font-weight:800}
+#who small{display:block;font-weight:500;font-size:13px}
+#who canvas{display:block;width:100%;aspect-ratio:1}
+#who button[aria-pressed=true]{background:var(--red);color:#fff}
+.short #en .box{max-width:640px;padding:12px 18px}.short #en h2,.short #tip{display:none}.short #who canvas{width:70px;margin:auto}.short #sid{height:46px}
+/* 결과: 오미쿠지 */
+@media(max-width:480px){#hud{top:58px!important}#best{font-size:14px;letter-spacing:-.03em;white-space:nowrap}#luck{gap:10px!important}#luck canvas{width:80px!important;height:80px!important}#kuji{font-size:46px!important}}
+#res .box{max-width:460px;border-top:14px solid var(--red);border-bottom:14px solid var(--red);border-radius:4px}
+#luck{display:flex;align-items:center;justify-content:center;gap:16px}
+#luck canvas{width:112px;height:112px}
+#kuji{writing-mode:vertical-rl;font-size:58px;line-height:1;color:var(--red);margin:0;letter-spacing:.02em}
+#luck div{text-align:left}#pts{white-space:nowrap;font-size:36px;font-weight:800;line-height:1.1;display:block;font-variant-numeric:tabular-nums}
+#line{white-space:pre-line;border-block:2px solid var(--ink);padding:8px 0;font-size:15px}
+#miss{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:12px}
+#miss button{background:#fbdccf;border-radius:8px;padding:4px 12px;line-height:1.15}#miss .k{display:block;font-size:30px}
+.short #res .box{max-width:700px;padding:8px 18px;border-width:8px 0}.short #luck canvas{width:76px;height:76px}.short #kuji{font-size:36px}.short #line{padding:4px 0}.short #res p{margin:4px 0}.short #mt{display:none}.short #miss{margin:8px 0}.short #miss .k{font-size:24px}
+.short #res .go,.short #res .alt{width:32%;min-height:46px;margin:0 .5%;font-size:17px;vertical-align:top}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="app" class="home">
+<canvas id="cv" role="img" aria-label="노을 진 신사에서 등불이 새끼줄을 타고 고리로 다가오는 게임 화면"></canvas>
+<header id="head"><h1>히라가나 리듬</h1><p id="ex">예시 화면</p></header>
+<div id="hud" hidden><div id="score">0</div><div id="cname"></div></div>
+<div id="prog"></div>
+<div id="pads"></div>
+<div id="bar">
+<button id="bgm" aria-label="음악과 효과음"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
+<button id="voice" aria-label="발음 듣기"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9q2 3 0 6M19 6q4 6 0 12"/></svg></button>
+<button id="full" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+<button id="pause" aria-label="일시정지" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+</div>
+<nav id="menu" aria-label="메뉴"><div id="list"></div>
+<div id="opt">
+<div class="seg" id="rows" role="group" aria-label="연습할 행" hidden></div>
+<div class="seg" id="speed" role="group" aria-label="빠르기"></div>
+<div class="seg" id="dir" role="group" aria-label="문제 방식"></div>
+<button class="go" id="start">시작</button>
+</div></nav>
+
+<div class="ov" id="en" hidden><form class="box" id="enf" novalidate role="dialog" aria-labelledby="ent"><h2 id="ent">참배 준비</h2>
+<label for="sid">학번 숫자 5자리</label>
+<input id="sid" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="5" placeholder="30215" aria-describedby="serr"><p id="serr" role="alert"></p>
+<div id="who" role="group" aria-label="캐릭터"></div>
+<p id="tip">등불이 고리에 들어오는 순간, 맞는 북을 치세요.</p>
+<button class="go">북 치러 가기</button><button class="alt" type="button" id="enx">메뉴로</button></form></div>
+
+<div class="ov" id="pz" hidden><div class="box" role="dialog" aria-label="일시정지"><h2>잠시 쉬는 중</h2><button class="go" id="resume">이어서 하기</button><button class="alt" id="redo">처음부터</button><button class="alt" id="quit">메뉴로</button></div></div>
+
+<div class="ov" id="res" hidden><div class="box" role="dialog" aria-label="결과">
+<div id="luck"><p id="kuji" class="k"></p><canvas id="face" width="224" height="224"></canvas><div><span id="kname"></span><span id="pts"></span><span id="best"></span></div></div>
+<p id="line"></p><p id="mt"></p><div id="miss"></div>
+<button class="go" id="again">다시 하기</button><button class="alt" id="drill">틀린 글자만 연습</button><button class="alt" id="home">메뉴로</button></div></div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),app=$('app'),cv=$('cv'),c=cv.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,TAU=Math.PI*2;
+const KF='"Klee One","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif',HF='Hahmlet,"Apple SD Gothic Neo","Malgun Gothic",serif';
+const clamp=(a,b,x)=>Math.max(a,Math.min(b,x));
+const mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// ── 글자: 행 이름, 히라가나, 한글 소리, 로마자
+const ROWS=[['아','あいうえお','아이우에오','a i u e o'],['카','かきくけこ','카키쿠케코','ka ki ku ke ko'],['사','さしすせそ','사시스세소','sa shi su se so'],['타','たちつてと','타치츠테토','ta chi tsu te to'],['나','なにぬねの','나니누네노','na ni nu ne no'],['하','はひふへほ','하히후헤호','ha hi fu he ho'],['마','まみむめも','마미무메모','ma mi mu me mo'],['야','やゆよ','야유요','ya yu yo'],['라','らりるれろ','라리루레로','ra ri ru re ro'],['와','わをん','와오응','wa wo n']]
+ .map(([n,k,h,r])=>({n,k,L:[...k].map((x,i)=>({k:x,h:h[i],r:r.split(' ')[i]}))}));
+const ALL=ROWS.flatMap(r=>r.L);
+const COURSES=[[0,1],[2,3],[4,5],[6,7],[8,9]].map(r=>({r,n:`${ROWS[r[0]].n}~${ROWS[r[1]].n}행`,t:r.map(i=>ROWS[i].k[0]).join('')}));
+COURSES.push({n:'직접 선택',t:'?'});
+const SPEED=[{n:'천천히',bpm:78,tr:3.2,dbl:0},{n:'보통',bpm:100,tr:2.7,dbl:.18},{n:'빠르게',bpm:124,tr:2.3,dbl:.3}];
+const DIR=['글자 보고 소리','소리 보고 글자'];
+const PETS=[{n:'이누',j:'いぬ',m:'강아지'},{n:'네코',j:'ねこ',m:'고양이'},{n:'우사기',j:'うさぎ',m:'토끼'},{n:'쿠마',j:'くま',m:'곰'}];
+const KEYS=['D','F','J','K'];
+
+// ── 저장
+const S={sid:'',ch:0,course:0,rows:[0],speed:0,dir:0,bgm:true,voice:true,best:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('hira-rhythm')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('hira-rhythm',JSON.stringify(S))}catch(e){}};
+const rowsOf=()=>S.course<5?COURSES[S.course].r:S.rows;
+const nameOf=()=>S.course<5?COURSES[S.course].n:S.rows.map(i=>ROWS[i].n).join('·')+'행';
+
+// ── 소리
+let ac,out,bus,noise;const strings={};
+function audio(){
+  if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+    ac=new A({latencyHint:'interactive'});const cp=ac.createDynamicsCompressor();cp.connect(ac.destination);
+    out=ac.createGain();out.gain.value=S.bgm?.65:0;out.connect(cp);
+    noise=ac.createBuffer(1,ac.sampleRate*.4,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  if(ac.state!=='running')ac.resume().catch(()=>{});
+}
+const env=(t,v,d,to)=>{const g=ac.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0008,t+d);g.connect(to);return g};
+function tone(f,f2,t,v,d,to,type='sine'){const o=ac.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(f2!==f)o.frequency.exponentialRampToValueAtTime(f2,t+d*.5);o.connect(env(t,v,d,to));o.start(t);o.stop(t+d)}
+function hiss(t,v,d,f,to){const s=ac.createBufferSource(),q=ac.createBiquadFilter();s.buffer=noise;q.type='bandpass';q.frequency.value=f;s.connect(q);q.connect(env(t,v,d,to));s.start(t);s.stop(t+d)}
+const don=(t,v,to)=>{tone(150,56,t,v,.42,to);hiss(t,v*.5,.06,420,to)};
+const ka=(t,v,to)=>{tone(920,760,t,v*.4,.05,to,'triangle');hiss(t,v,.05,2300,to)};
+const suzu=(t,v,to)=>[2637,3520,4186].forEach((f,i)=>tone(f,f,t+i*.035,v,.5,to));
+function koto(m,t,v,to){ // 줄 튕기는 소리(카플러스-스트롱)
+  if(!strings[m]){const r=ac.sampleRate,f=440*2**((m-69)/12),n=Math.round(r/f),b=ac.createBuffer(1,r*1.6|0,r),d=b.getChannelData(0);let p=0;
+    for(let i=0;i<n;i++){p=p*.45+(Math.random()*2-1)*.55;d[i]=p}
+    for(let i=n;i<d.length;i++)d[i]=(d[i-n]+(i>n?d[i-n-1]:0))*.4985;
+    for(let i=0;i<2000;i++)d[d.length-1-i]*=i/2000;strings[m]=b}
+  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=strings[m];g.gain.value=v;s.connect(g);g.connect(to);s.start(t)}
+// 전래 동요 '사쿠라 사쿠라' 16마디를 두 번
+const TUNE=[69,1,69,1,71,2, 69,1,69,1,71,2, 69,1,71,1,72,1,71,1, 69,1,71,.5,69,.5,65,2, 64,1,60,1,64,1,65,1, 64,1,64,.5,60,.5,59,2, 69,1,71,1,72,1,71,1, 69,1,71,.5,69,.5,65,2, 64,1,60,1,64,1,65,1, 64,1,64,.5,60,.5,59,2, 69,1,69,1,71,2, 69,1,69,1,71,2, 64,1,65,1,71,.5,69,.5,65,1, 64,4, 64,.5,65,.5,69,.5,71,.5,72,.5,71,.5,69,.5,65,.5, 64,4];
+const BASS=[45,45,45,41,45,40,45,41,45,40,45,45,40,40,45,40];
+const SONG=[];
+for(let l=0;l<2;l++){let b=l*64;for(let i=0;i<TUNE.length;i+=2){const m=TUNE[i];SONG.push([b,(t,g)=>{koto(m,t,.6,g);if(l)koto(m+12,t+.012,.2,g)}]);b+=TUNE[i+1]}
+  BASS.forEach((m,i)=>{const s=l*64+i*4;
+    SONG.push([s,(t,g)=>{don(t,.5,g);koto(m,t,.45,g)}],[s+1,(t,g)=>ka(t,.1,g)],[s+2,(t,g)=>{don(t,.34,g);koto(m+7,t,.3,g)}],[s+3,(t,g)=>ka(t,.1,g)]);
+    if(l)SONG.push([s+3.5,(t,g)=>don(t,.2,g)]);
+    if(i%4===0)SONG.push([s,(t,g)=>suzu(t,.035,g)])})}
+for(let i=1;i<=4;i++)SONG.push([-i,(t,g)=>ka(t,.5,g)]);
+SONG.push([128,(t,g)=>{don(t,.7,g);suzu(t,.06,g);koto(57,t,.5,g);koto(64,t,.5,g);koto(69,t,.5,g)}]);
+SONG.sort((a,b)=>a[0]-b[0]);
+const speak=q=>{if(!S.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String.fromCharCode(q.k.charCodeAt(0)+96));u.lang='ja-JP';const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;u.rate=1.1;speechSynthesis.speak(u)}catch(e){}};
+
+// ── 판 하나: 4마디(16박)짜리 구절 여덟 개, 구절마다 북 네 개의 소리가 바뀐다
+const PH=8,PERF=.11,OK=.24;
+let G=null;
+function make(pool,demo){
+  const sp=demo?{...SPEED[S.speed],dbl:0}:SPEED[S.speed];
+  G={pool,demo,sp,b:60/sp.bpm,dir:S.dir,notes:[],ph:[],cur:-1,t:demo?-.7:-9,score:0,combo:0,max:0,hit:0,perf:0,done:0,seen:{},miss:{},fx:[],msg:null,arm:[0,0],side:0,mood:0,moodT:0,run:demo,ev:0,last:0};
+  phrase();nextPads();
+}
+function phrase(){
+  const p=G.ph.length;if(p>=PH)return;
+  const w=q=>(G.miss[q.k]||0)*2-(G.seen[q.k]||0)+Math.random()*.9;
+  const rank=G.pool.map(q=>[w(q),q]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),set=[];
+  for(const q of rank)if(set.length<4&&!set.some(s=>s.h===q.h))set.push(q);
+  const asked=[...set];
+  for(const q of mix(ALL))if(set.length<4&&!set.some(s=>s.h===q.h))set.push(q);
+  set.sort((a,b)=>ALL.indexOf(a)-ALL.indexOf(b));
+  let seq=[];while(seq.length<7){let m=mix(asked);if(asked.length>1&&seq.length&&m[0]===seq[seq.length-1])m.push(m.shift());seq=seq.concat(m)}
+  seq.slice(0,7).forEach((q,i)=>{const b=p*16+i*2;G.seen[q.k]=(G.seen[q.k]||0)+1;
+    G.notes.push({q,b,p,t:b*G.b,lane:set.indexOf(q)});
+    if(Math.random()<G.sp.dbl)G.notes.push({q,b:b+1,p,t:(b+1)*G.b,lane:set.indexOf(q),two:1})});
+  G.ph.push(set);
+}
+const label=(q,d)=>d?`<b class="k">${q.k}</b>`:`<b>${q.h}</b><small>${q.r}</small>`;
+function nextPads(){
+  const set=G.ph[++G.cur];if(!set)return;const P=$('pads');
+  [...P.children].forEach((e,i)=>{e.className='';e.innerHTML=`<i>${KEYS[i]}</i>`+label(set[i],G.dir);e.setAttribute('aria-label',G.dir?set[i].k:set[i].h)});
+  P.classList.remove('pop');void P.offsetWidth;P.classList.add('pop');
+}
+const say=(s,col,d=.7,sub='')=>G.msg={s,col,t:0,d,sub};
+const fit=(e,s,max)=>{e.textContent=s;e.style.fontSize=clamp(18,max,max*8/Math.max(8,s.length))+'px'}; // 긴 점수는 글자를 줄인다
+function flash(i,cl,ms=130){const e=$('pads').children[i];e.classList.add(cl);setTimeout(()=>e.classList.remove(cl),ms)}
+function judge(n,kind){ // 2 딱, 1 좋아, 0 틀림, -1 놓침
+  n.j=kind;G.done++;
+  if(kind>0){G.hit++;G.combo++;G.max=Math.max(G.max,G.combo);if(kind>1)G.perf++;
+    // 콤보의 네제곱만큼 점수가 붙는다. '좋아'는 '딱'의 60%
+    const got=Math.round((kind>1?1:.6)*(100+G.combo**4));G.score+=got;G.mood=1;
+    say(kind>1?'딱!':'좋아!',kind>1?'#ffe48f':'#fff',.7,'+'+got.toLocaleString());G.fx.push({n,x:hx,y:cy,t:0,up:1});
+    if(!G.demo&&!n.two)speak(n.q)}
+  else{G.combo=0;G.miss[n.q.k]=(G.miss[n.q.k]||0)+1;G.mood=2;
+    say(`${n.q.k} = ${n.q.h}`,'#ffd3c7',1.3);G.fx.push({n,x:xOf(n),y:cy,t:0,up:0});flash(n.lane,'good',500)}
+  G.moodT=.7;fit($('score'),G.score.toLocaleString(),32);
+}
+function tap(i){
+  if(!G||G.demo||!G.run)return;
+  if(ac&&S.bgm)don(ac.currentTime,.8,out);
+  flash(i,'on');G.arm[G.side^=1]=1;
+  const n=G.notes.find(n=>n.j===undefined);if(!n)return;
+  const d=G.t-n.t;
+  if(d<-OK){if(d>-.45)say('조금 빨라요','#fff',.4);return}
+  if(n.lane===i)judge(n,Math.abs(d)<=PERF?2:1);
+  else{if(ac&&S.bgm)ka(ac.currentTime,.6,out);flash(i,'bad',300);judge(n,0)}
+}
+
+// ── 진행
+let pool=[],drill=false,T0=0,silent=false,stamp=0;
+function play(){
+  audio();closeAll();setMenu(false);app.classList.remove('home');$('head').hidden=$('menu').hidden=true;$('hud').hidden=$('pause').hidden=false;
+  $('cname').textContent=drill?'틀린 글자 연습':nameOf();fit($('score'),'0',32);
+  make(pool,false);stopBus();if(ac){bus=ac.createGain();bus.connect(out);T0=ac.currentTime+Math.max(G.sp.tr,G.b*5)+.3}
+  G.t=-(Math.max(G.sp.tr,G.b*5)+.3);G.run=true;silent=false;stamp=performance.now();layout();
+}
+function stopBus(){if(bus){bus.disconnect();bus=null}}
+function feed(){ // 0.4초 앞까지 음악을 예약
+  if(!G||G.demo||!G.run||!ac||!bus||ac.state!=='running')return;
+  while(G.ev<SONG.length){const[b,f]=SONG[G.ev],t=T0+b*G.b;if(t>ac.currentTime+.4)break;if(t>ac.currentTime-.05)f(Math.max(t,ac.currentTime),bus);G.ev++}
+}
+setInterval(feed,120);
+function tick(dt){
+  G.t+=dt;
+  if(!G.demo&&!silent){ // 화면 시계를 소리 시계에 맞춘다
+    if(ac&&ac.state==='running'){const e=ac.currentTime-T0-Math.min(.25,ac.outputLatency||ac.baseLatency||0)-G.t;G.t+=Math.abs(e)>.06?e:e*.1}
+    else if(performance.now()-stamp>1200)silent=true}
+  while(G.ph.length<PH&&G.t>G.ph.length*16*G.b-G.sp.tr-.3)phrase();
+  for(const n of G.notes)if(n.j===undefined){
+    if(G.demo){if(G.t>=n.t){flash(n.lane,'on',200);G.arm[G.side^=1]=1;judge(n,2)}}
+    else if(G.t-n.t>OK)judge(n,-1);else break}
+  if(G.cur<PH-1&&G.t>(G.cur*16+13)*G.b+.3)nextPads();
+  if(G.demo){if(G.t>PH*16*G.b)demo()}
+  else{$('prog').style.transform=`scaleX(${clamp(0,1,G.t/(PH*16*G.b))})`;if(G.t>(PH*16+1.5)*G.b)finish()}
+}
+function demo(){const L=rowsOf().flatMap(i=>ROWS[i].L);make(L.length?L:ALL,true);$('ex').textContent=`예시 화면 · ${L.length?nameOf():'행을 골라 주세요'}`}
+function pause(){if(!G||G.demo||!G.run||!$('res').hidden)return;G.run=false;if(ac)ac.suspend();open('pz','resume')}
+let back=0;
+function resume(){closeAll();let n=3;const g=G;clearInterval(back);say('3','#fff',9);back=setInterval(()=>{if(G!==g)return clearInterval(back);if(--n)return say(''+n,'#fff',9);clearInterval(back);G.msg=null;stamp=performance.now();
+  const go=()=>{G.run=true;stamp=performance.now()};if(ac&&!silent)ac.resume().then(go,go);else go()},650)}
+function home(){clearInterval(back);stopBus();closeAll();if(ac)ac.resume().catch(()=>{});app.classList.add('home');$('head').hidden=$('menu').hidden=false;$('hud').hidden=$('pause').hidden=true;$('prog').style.transform='scaleX(0)';demo();layout()}
+function finish(){
+  G.run=false;const N=G.notes.length,a=G.hit/N,p=Math.round(a*100);
+  const [kj,kn]=a>=.95?['大吉','대길']:a>=.85?['中吉','중길']:a>=.7?['小吉','소길']:a>=.5?['吉','길']:['末吉','말길'];
+  $('kuji').textContent=kj;$('kname').textContent=kn;fit($('pts'),G.score.toLocaleString()+'점',W<480?29:36);
+  let b='';if(!drill){const key=[rowsOf().join('.'),S.speed,S.dir].join('/'),mine=S.best[S.sid]||(S.best[S.sid]={}),old=mine[key]||0;
+    b=G.score>old&&old?'최고 기록을 넘었어요':`최고 ${Math.max(old,G.score).toLocaleString()}점`;mine[key]=Math.max(old,G.score);save()}
+  $('best').textContent=b;
+  const d=new Date();
+  $('line').textContent=`학번 ${S.sid} · ${PETS[S.ch].n} · ${drill?'틀린 글자 연습':nameOf()} · ${SPEED[S.speed].n}\n정답 ${G.hit}/${N} (${p}%) · 최대 ${G.max}연속 · ${d.getMonth()+1}월 ${d.getDate()}일 ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+  const bad=ALL.filter(q=>G.miss[q.k]).sort((x,y)=>G.miss[y.k]-G.miss[x.k]);
+  $('mt').textContent=bad.length?'다시 볼 글자':'모두 맞혔어요!';
+  $('miss').innerHTML=bad.map(q=>`<button data-k="${q.k}" aria-label="${q.k} 발음 듣기"><span class="k">${q.k}</span>${q.h}</button>`).join('');
+  $('drill').hidden=!bad.length;G.bad=bad;
+  const f=$('face').getContext('2d');f.clearRect(0,0,224,224);face(f,S.ch,a>=.5?1:0);
+  open('res','again');
+}
+// ── 창
+const OV=['en','pz','res'];
+const closeAll=()=>OV.forEach(i=>$(i).hidden=true);
+function open(i,f){closeAll();$(i).hidden=false;$(i).scrollTop=0;if(f)$(f).focus({preventScroll:true})}
+
+// ── 화면 배치
+let W=0,H=0,rw=0,tw=0,hx=0,cy=0,lw=70,pps=100,pad=90,chx=0,chy=0,cs=30,bg=null,glow=null;
+function layout(){
+  const w=app.clientWidth,h=app.clientHeight,dpr=Math.min(2,devicePixelRatio||1);if(!w||!h)return;
+  const short=h<480&&w>h;app.classList.toggle('short',short);
+  const isHome=app.classList.contains('home'),mo=$('menu').classList.contains('open'),mw=$('menu').offsetWidth;
+  tw=isHome?(mo&&w>=700?w-mw:w-84):w;if(!rw||!isHome||calm)rw=tw;
+  if(w!==W||h!==H||cv.width!==Math.round(w*dpr)){W=w;H=h;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);bg=null}
+  c.setTransform(dpr,0,0,dpr,0,0);
+  pad=clamp(56,136,Math.min((tw-16)/4-8,H*.24));
+  const P=$('pads');P.style.width=tw+'px';P.style.setProperty('--p',pad+'px');
+  const ctr=isHome?(w-84)/2:w/2;if(!bg||bg.ctr!==ctr)bg=paint(w,h,dpr,ctr);
+}
+function place(){
+  if(Math.abs(rw-tw)>.5)rw+=(tw-rw)*.16;else rw=tw;
+  hx=Math.max(64,rw*.22);cy=H*(H<480?.4:.36);
+  pps=(rw-hx+50)/G.sp.tr;lw=clamp(50,104,Math.min(H*.14,pps*G.b*(G.sp.dbl||G.demo?.94:1.6)));
+  const top=cy+lw*.95,bot=H-14-pad-18;cs=Math.min((bot-top)/5.1,rw*.13);chx=rw*.54;chy=bot-cs*1.15;
+}
+const xOf=n=>hx+(n.t-G.t)*pps;
+
+// ── 배경 그림(한 번만 그린다)
+function paint(w,h,dpr,cx){
+  const v=document.createElement('canvas');v.width=w*dpr;v.height=h*dpr;v.ctr=cx;const g=v.getContext('2d');g.scale(dpr,dpr);
+  const hz=h*.62,u=Math.min(w*.92,h*.95),R=(x,y,a,b,f)=>{g.fillStyle=f;g.fillRect(x,y,a,b)};
+  const lin=(y0,y1,...s)=>{const l=g.createLinearGradient(0,y0,0,y1);s.forEach((k,i)=>l.addColorStop(i/(s.length-1),k));return l};
+  const poly=(f,...p)=>{g.fillStyle=f;g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.fill()};
+  R(0,0,w,h,lin(0,hz,'#274b6e','#8a6f8c','#f08c6c','#ffd08c'));
+  g.fillStyle='#fff1c9';g.beginPath();g.arc(cx+u*.17,hz-u*.2,u*.17,0,TAU);g.fill();
+  for(let i=0;i<5;i++){g.fillStyle='#ffe3bd55';g.beginPath();g.ellipse(w*(i*.27-.05),hz*(.3+.13*(i*2%3)),u*.24,u*.013,0,0,TAU);g.fill()}
+  [['#b9707a',.2,2.1,0],['#80566f',.13,3.4,2]].forEach(([f,a,q,o])=>{g.fillStyle=f;g.beginPath();g.moveTo(0,h);for(let x=0;x<=w+8;x+=8)g.lineTo(x,hz-u*a*(.55+.45*Math.sin(x/u*q+o)));g.lineTo(w,h);g.fill()});
+  // 삼나무
+  const cedar=(x,y,s,f,f2)=>{R(x-s*.035,y-s*.2,s*.07,s*.2,'#4a2c25');for(let i=0;i<5;i++){const yy=y-s*(.12+i*.17),q=s*(.25-i*.04);for(const[d,k]of[[-1,f],[1,f2]]){g.fillStyle=k;g.beginPath();g.moveTo(x,yy-s*.3);g.quadraticCurveTo(x+d*q*.35,yy-s*.06,x+d*q,yy);g.quadraticCurveTo(x+d*q*.4,yy+s*.03,x,yy+s*.01);g.fill()}}};
+  for(let i=0;i*u*.1<w+u*.1;i++){const x=i*u*.1;if(Math.abs(x-cx)>u*.2)cedar(x,hz+4,u*(.34+.1*(i*7%4)/3),'#2f5a55','#3f6d5f')}
+  // 땅과 참배길
+  R(0,hz,w,h-hz,lin(hz,h,'#6f7f56','#2f4a3c'));
+  const pw=y=>u*.09+(y-hz)*.95;
+  poly('#e2b48f',cx-pw(hz),hz,cx+pw(hz),hz,cx+pw(h),h,cx-pw(h),h);
+  g.strokeStyle='#b37f6455';g.lineWidth=2;for(let i=1;i<9;i++){const y=hz+(h-hz)*(i/9)**1.6;g.beginPath();g.moveTo(cx-pw(y),y);g.lineTo(cx+pw(y),y);g.stroke();const y2=hz+(h-hz)*((i+1)/9)**1.6;for(let j=-2;j<3;j++){const k=(j+(i%2)*.5)/2.6;if(Math.abs(k)<1){g.beginPath();g.moveTo(cx+pw(y)*k,y);g.lineTo(cx+pw(y2)*k,y2);g.stroke()}}}
+  // 본전
+  const s=u*.2,y=hz+s*.12;
+  for(let i=0;i<4;i++)R(cx-s*(.9-i*.05),y-s*.07*(i+1),s*(1.8-i*.1),s*.07,i%2?'#d9c3ae':'#b99b8b');
+  const fy=y-s*.28;R(cx-s*.8,fy-s*.62,s*1.6,s*.62,'#fff0d2');R(cx-s*.3,fy-s*.5,s*.6,s*.5,'#5b2a22');
+  g.fillStyle='#ffce6e';g.fillRect(cx-s*.24,fy-s*.44,s*.48,s*.38);R(cx-s*.012,fy-s*.44,s*.024,s*.38,'#5b2a22');
+  for(const k of[-.8,-.42,.36,.74])R(cx+s*k,fy-s*.64,s*.07,s*.64,'#c9341f');
+  R(cx-s*.88,fy-s*.2,s*.48,s*.045,'#c9341f');R(cx+s*.4,fy-s*.2,s*.48,s*.045,'#c9341f');
+  const roof=(a,b,yy,hh,f)=>{g.fillStyle=f;g.beginPath();g.moveTo(cx-s*a,yy-s*.05);g.quadraticCurveTo(cx-s*b*1.1,yy-s*hh*.3,cx-s*b,yy-s*hh);g.lineTo(cx+s*b,yy-s*hh);g.quadraticCurveTo(cx+s*b*1.1,yy-s*hh*.3,cx+s*a,yy-s*.05);g.quadraticCurveTo(cx,yy+s*.09,cx-s*a,yy-s*.05);g.fill()};
+  roof(1.32,.62,fy-s*.58,.5,'#2f4c50');roof(1.32,1.1,fy-s*.57,.06,'#e0b45c');R(cx-s*.68,fy-s*1.16,s*1.36,s*.09,'#1f3438');
+  for(const d of[-1,1]){g.strokeStyle='#e0b45c';g.lineWidth=s*.035;g.beginPath();g.moveTo(cx+d*s*.5,fy-s*1.1);g.lineTo(cx+d*s*.72,fy-s*1.42);g.moveTo(cx+d*s*.7,fy-s*1.1);g.lineTo(cx+d*s*.48,fy-s*1.42);g.stroke()}
+  // 석등
+  const stone=(x,y,s)=>{g.fillStyle='#0003';g.beginPath();g.ellipse(x+s*.15,y,s*.42,s*.08,0,0,TAU);g.fill();const q=(a,b,yy,hh)=>{poly('#9c8d8b',x-s*a,yy,x-s*b,yy-hh,x+s*b,yy-hh,x+s*a,yy);poly('#75676b',x+s*a*.3,yy,x+s*b*.3,yy-hh,x+s*b,yy-hh,x+s*a,yy)};
+    q(.32,.26,y,s*.14);q(.1,.1,y-s*.14,s*.5);q(.2,.28,y-s*.64,s*.1);q(.2,.2,y-s*.74,s*.26);R(x-s*.11,y-s*.96,s*.22,s*.18,'#ffd978');q(.42,.12,y-s*1,s*.2);q(.06,.03,y-s*1.2,s*.1)};
+  for(const d of[-1,1]){stone(cx+d*u*.27,hz+u*.06,u*.12);stone(cx+d*u*.47,hz+u*.2,u*.2)}
+  // 도리이
+  const tx=u*.36,ty=Math.max(h*.13,58),by=hz+u*.12,p=u*.036;
+  for(const d of[-1,1]){const x0=cx+d*tx*.93,x1=cx+d*tx;poly('#d2361f',x0-p,ty+p,x0+p,ty+p,x1+p*1.15,by,x1-p*1.15,by);poly('#a02616',x0+p*.35,ty+p,x0+p,ty+p,x1+p*1.15,by,x1+p*.4,by);R(x1-p*1.4,by-p*2,p*2.8,p*2.2,'#2a1a1c')}
+  R(cx-tx*1.12,ty+u*.105,tx*2.24,p*1.25,'#d2361f');R(cx-tx*1.12,ty+u*.105+p*.85,tx*2.24,p*.4,'#a02616');
+  const beam=(a,y0,t,l,f)=>{g.fillStyle=f;g.beginPath();g.moveTo(cx-tx*a,y0-l);g.quadraticCurveTo(cx,y0+l*.7,cx+tx*a,y0-l);g.lineTo(cx+tx*(a-.03),y0-l+t);g.quadraticCurveTo(cx,y0+l*.7+t,cx-tx*(a-.03),y0-l+t);g.fill()};
+  beam(1.3,ty+p*.9,p*1.5,p*.7,'#d2361f');beam(1.36,ty,p*1,p*.8,'#2a1a1c');
+  R(cx-p*1.3,ty+p*1.6,p*2.6,p*3.6,'#e0b45c');R(cx-p*1.05,ty+p*1.85,p*2.1,p*3.1,'#2a1a1c');
+  g.fillStyle='#ffe9b8';g.textAlign='center';g.textBaseline='middle';g.font=`600 ${p*1.35}px ${KF}`;g.fillText('か',cx,ty+p*2.7);g.fillText('な',cx,ty+p*4.15);
+  // 앞쪽 나무
+  for(const d of[-1,1])if(w>h*.9)for(let i=0;i<4;i++)cedar(cx+d*(u*.72+i*u*.24),hz+u*(.12+.05*i),u*(.72+.1*(i%2)),'#1c403f','#275249');
+  return v;
+}
+
+// ── 등불, 새끼줄, 고리
+const rr=(g,x,y,w,h,r)=>{g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h)};
+function lantern(n,x,y,a,sc,dead){
+  const w=lw*sc,h=w*1.16;c.globalAlpha=a;
+  if(!dead)c.drawImage(glow,x-w*1.15,y-w*1.15,w*2.3,w*2.3);
+  c.fillStyle='#2a1a1c';rr(c,x-w*.24,y-h*.56,w*.48,h*.12,2);c.fill();rr(c,x-w*.24,y+h*.44,w*.48,h*.12,2);c.fill();
+  const g=c.createLinearGradient(x-w/2,0,x+w/2,0);dead?(g.addColorStop(0,'#a39b98'),g.addColorStop(1,'#857b7b')):(g.addColorStop(0,'#fffdf2'),g.addColorStop(.6,'#fff0c8'),g.addColorStop(1,'#f6c987'));
+  c.fillStyle=g;rr(c,x-w*.46,y-h*.46,w*.92,h*.92,w*.3);c.fill();
+  c.strokeStyle='#c98f5244';c.lineWidth=1.5;c.beginPath();for(let i=-2;i<3;i++){c.moveTo(x-w*.44,y+i*h*.16);c.quadraticCurveTo(x,y+i*h*.16+h*.05,x+w*.44,y+i*h*.16)}c.stroke();
+  c.fillStyle='#d2361f';c.fillRect(x-w*.3,y-h*.46,w*.6,h*.05);c.fillRect(x-w*.3,y+h*.41,w*.6,h*.05);
+  c.fillStyle='#2a1a1c';c.textAlign='center';c.textBaseline='middle';
+  if(G.dir){c.font=`800 ${w*.46}px ${HF}`;c.fillText(n.q.h,x,y-h*.07);c.font=`500 ${w*.22}px ${HF}`;c.fillText(n.q.r,x,y+h*.23)}
+  else{c.font=`600 ${w*.7}px ${KF}`;c.fillText(n.q.k,x,y+h*.02)}
+  c.globalAlpha=1;
+}
+function rope(){
+  const y=cy-lw*.82,t=lw*.11;
+  c.fillStyle='#0002';c.fillRect(0,y+t,rw,t*.7);c.fillStyle='#d9ae62';c.fillRect(0,y-t,rw,t*2);
+  c.strokeStyle='#8a6230';c.lineWidth=2;c.beginPath();const o=(G.t*pps)%(t*2.4);for(let x=-o-t*3;x<rw+t*3;x+=t*2.4){c.moveTo(x+t*1.6,y-t);c.quadraticCurveTo(x+t*1.1,y,x,y+t)}c.stroke();
+  // 시데(번개 모양 흰 종이)
+  c.fillStyle='#fffdf5';const q=lw*.13,first=Math.floor(G.t/G.b/2)*2-3;
+  for(let b=first;b<first+16;b+=2){const x=hx+(b*G.b-G.t)*pps;if(x<-20||x>rw+20||G.notes.some(n=>n.b===b))continue;
+    c.beginPath();[0,0,q,0,q*.8,q*1.3,q*1.7,q*1.3,q*1.4,q*2.7,q*2.2,q*2.7,q*1.6,q*4.2,q*.9,q*4,q*1.2,q*3.1,q*.4,q*3.1,q*.7,q*1.8,-q*.2,q*1.8].forEach((v,i,a)=>{if(i%2)c.lineTo(x-q+a[i-1],y+t+v)});c.fill()}
+}
+function ring(){
+  const r=lw*.86,k=G.demo||!G.run?0:Math.max(0,1-((G.t/G.b)%1+1)%1*2.5);
+  c.lineCap='butt';c.strokeStyle='#4c6b2c';c.lineWidth=lw*.2+k*3;c.beginPath();c.arc(hx,cy,r,0,TAU);c.stroke();
+  c.strokeStyle='#a9bf5b';c.lineWidth=lw*.09;c.beginPath();c.arc(hx,cy,r+lw*.03,0,TAU);c.stroke();
+  c.strokeStyle='#fffdf5';c.lineWidth=lw*.24;for(let i=0;i<4;i++){const a=i*TAU/4+TAU/8;c.beginPath();c.arc(hx,cy,r,a-.07,a+.07);c.stroke()}
+}
+
+// ── 동물
+const FUR=[['#e79a4c','#fff3df','#c9762c'],['#fffaf2','#fffaf2','#e79a4c'],['#fbeef0','#ffffff','#f3a6b4'],['#8f5b3b','#f0d2a8','#6f4229']],COAT=['#24508a','#c9341f','#3f7d5a','#e0a02e'];
+function head(g,k,m){ // 원점은 얼굴 가운데, 반지름 1
+  const[f,s,d]=FUR[k],E=(x,y,a,b,r,col)=>{g.fillStyle=col;g.beginPath();g.ellipse(x,y,a,b,r,0,TAU);g.fill()};
+  for(const q of[-1,1]){g.save();g.scale(q,1);
+    if(k===2){E(.42,-1.45,.24,.78,.14,f);E(.43,-1.42,.12,.58,.14,d)}
+    else if(k===3){E(.78,-.72,.36,.36,0,f);E(.78,-.7,.2,.2,0,s)}
+    else{const T=(a,col)=>{g.fillStyle=col;g.beginPath();g.moveTo(.98-a*.3,-.3);g.quadraticCurveTo(1.02-a*.5,-1.1+a,.86-a*.1,-1.28+a*1.6);g.quadraticCurveTo(.5+a*.3,-1.1+a,.2+a,-.8);g.fill()};T(0,k===1?(q>0?'#4a3a3a':d):f);T(.17,k?'#f6b7b0':s)}
+    g.restore()}
+  E(0,0,1.12,.96,0,f);
+  g.save();g.beginPath();g.ellipse(0,0,1.12,.96,0,0,TAU);g.clip();
+  if(k===0){E(-.62,.5,.62,.6,0,s);E(.62,.5,.62,.6,0,s);E(0,.55,.6,.5,0,s)}
+  if(k===1){E(-.75,-.7,.62,.5,.4,d);E(.8,-.75,.5,.42,-.3,'#4a3a3a')}
+  if(k===3)E(0,.42,.48,.36,0,s);
+  g.globalAlpha=.1;E(.55,.35,1.2,1.1,0,'#5a1f1f');E(-.12,-.12,1.02,.9,0,f==='#fffaf2'||k===2?'#fff0':'#fff0');g.globalAlpha=1;g.restore();
+  if(k===0){E(-.4,-.3,.13,.08,-.3,s);E(.4,-.3,.13,.08,.3,s)}
+  g.strokeStyle=g.fillStyle='#2a1a1c';g.lineWidth=.075;g.lineCap='round';g.lineJoin='round';
+  for(const q of[-1,1]){const x=q*.44;g.beginPath();
+    if(m===1){g.arc(x,.1,.15,Math.PI,TAU);g.stroke()}
+    else if(m===2){g.moveTo(x-q*.12,-.08);g.lineTo(x+q*.1,.05);g.lineTo(x-q*.12,.17);g.stroke()}
+    else{E(x,.05,.12,.155,0,'#2a1a1c');E(x+.04,0,.045,.05,0,'#fff')}
+    E(q*.75,.33,.17,.1,0,'#f0745f88')}
+  E(0,.27,k===3?.13:.09,k===3?.09:.065,0,k===1||k===2?'#e2707a':'#2a1a1c');
+  g.strokeStyle='#2a1a1c';g.lineWidth=.06;g.beginPath();
+  if(m===1){g.fillStyle='#a32a22';g.moveTo(-.2,.42);g.quadraticCurveTo(0,.86,.2,.42);g.closePath();g.fill();g.stroke()}
+  else if(m===2){g.moveTo(-.14,.56);g.quadraticCurveTo(0,.42,.14,.56);g.stroke()}
+  else{g.moveTo(-.19,.42);g.quadraticCurveTo(-.09,.54,0,.4);g.quadraticCurveTo(.09,.54,.19,.42);g.stroke()}
+  if(k===1){g.lineWidth=.035;g.beginPath();for(const q of[-1,1])for(const y of[.28,.44]){g.moveTo(q*.8,y);g.lineTo(q*1.3,y-.07+(y-.28)*.9)}g.stroke()}
+  if(k===2&&m!==1){g.fillStyle='#fff';g.fillRect(-.08,.5,.16,.14)}
+  // 머리띠
+  g.save();g.beginPath();g.ellipse(0,0,1.13,.97,0,0,TAU);g.clip();g.lineCap='butt';g.strokeStyle='#fffdf5';g.lineWidth=.23;g.beginPath();g.moveTo(-1.2,-.36);g.quadraticCurveTo(0,-.82,1.2,-.36);g.stroke();g.restore();E(0,-.59,.1,.1,0,'#d2361f');
+  g.fillStyle='#fffdf5';g.beginPath();g.moveTo(1,-.42);g.lineTo(1.42,-.72);g.lineTo(1.36,-.4);g.lineTo(1.5,-.16);g.closePath();g.fill();
+}
+function face(g,k,m){const z=g.canvas.width;g.save();g.translate(z*.48,z*(k===2?.68:.6));const s=z*(k===2?.28:.33);g.scale(s,s);head(g,k,m);g.restore()}
+function drummer(k){
+  const g=c,hop=G.arm[0]+G.arm[1],bob=calm?0:Math.sin(G.t/G.b*Math.PI)*.04;
+  g.save();g.translate(chx,chy);g.scale(cs,cs);
+  g.fillStyle='#0003';g.beginPath();g.ellipse(.2,1.2,1.7,.2,0,0,TAU);g.fill();
+  g.save();g.translate(0,bob-hop*.07);
+  g.fillStyle=COAT[k];g.beginPath();g.moveTo(-.55,-1);g.lineTo(.55,-1);g.quadraticCurveTo(.95,-.5,.95,.2);g.lineTo(-.95,.2);g.quadraticCurveTo(-.95,-.5,-.55,-1);g.fill();
+  g.fillStyle='#fffdf5';g.beginPath();g.moveTo(-.4,-1);g.lineTo(0,-.1);g.lineTo(.4,-1);g.fill();g.fillStyle='#2a1a1c';g.beginPath();g.moveTo(-.55,-1);g.lineTo(-.36,-1);g.lineTo(.07,0);g.lineTo(-.1,.1);g.fill();g.beginPath();g.moveTo(.55,-1);g.lineTo(.36,-1);g.lineTo(-.07,0);g.lineTo(.1,.1);g.fill();
+  g.save();g.translate(0,-1.75);g.rotate((G.arm[1]-G.arm[0])*.05);head(g,k,G.moodT>0?G.mood:0);g.restore();g.restore();
+  // 북
+  const l=g.createLinearGradient(-1.4,0,1.4,0);l.addColorStop(0,'#e2492f');l.addColorStop(.6,'#c02d18');l.addColorStop(1,'#7d1a0f');
+  g.fillStyle=l;g.beginPath();g.moveTo(-1.25,0);g.quadraticCurveTo(-1.55,.6,-1.2,1.1);g.quadraticCurveTo(0,1.4,1.2,1.1);g.quadraticCurveTo(1.55,.6,1.25,0);g.fill();
+  g.fillStyle='#2a1a1c';for(let i=-4;i<5;i++){const x=i*.29;for(const y of[.18+.3*Math.sqrt(1-(x/1.4)**2),.86+.3*Math.sqrt(1-(x/1.4)**2)]){g.beginPath();g.arc(x,y,.05,0,TAU);g.fill()}}
+  g.fillStyle='#f0d5a5';g.beginPath();g.ellipse(0,0,1.27,.36,0,0,TAU);g.fill();g.fillStyle='#fff4da';g.beginPath();g.ellipse(-.05,-.03,1.1,.28,0,0,TAU);g.fill();
+  if(hop>.3){g.strokeStyle='#ffcf5c';g.lineWidth=.06;g.beginPath();g.ellipse(0,0,1.2+(1-hop)*.8,.36+(1-hop)*.3,0,0,TAU);g.stroke()}
+  // 팔과 북채
+  for(const[i,q]of[[0,-1],[1,1]]){const a=G.arm[i],x=q*(1.42-.62*a),y=-1.05+.75*a,ex=q*(1.05-.8*a),ey=-2.05+2*a;
+    g.lineCap='round';g.strokeStyle='#e9c48a';g.lineWidth=.13;g.beginPath();g.moveTo(x+q*.1,y+.12);g.lineTo(ex,ey);g.stroke();
+    g.strokeStyle=COAT[k];g.lineWidth=.4;g.beginPath();g.moveTo(q*.72,-.7);g.quadraticCurveTo(q*1.15,-.45,x,y);g.stroke();
+    g.fillStyle=FUR[k][0];g.beginPath();g.arc(x,y,.24,0,TAU);g.fill()}
+  g.restore();
+}
+
+// ── 그리기
+const PETAL=Array.from({length:calm?0:16},()=>({x:Math.random(),y:Math.random(),v:.03+Math.random()*.04,p:Math.random()*9,s:4+Math.random()*4}));
+function text(s,x,y,z,col){c.font=`800 ${z}px ${HF}`;const w=c.measureText(s).width/2+10;x=clamp(w,Math.max(w,rw-w),x);c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';c.lineWidth=z*.24;c.strokeStyle='#2a1a1c';c.strokeText(s,x,y);c.fillStyle=col;c.fillText(s,x,y)}
+function draw(dt){
+  place();c.drawImage(bg,0,0,W,H);
+  c.fillStyle='#ffd3da';for(const p of PETAL){p.y+=p.v*dt;p.p+=dt*1.4;p.x-=dt*.02;if(p.y>1.02){p.y=-.03;p.x=Math.random()*1.2}c.save();c.translate(p.x*W+Math.sin(p.p)*18,p.y*H);c.rotate(p.p);c.beginPath();c.ellipse(0,0,p.s,p.s*.5,0,0,TAU);c.fill();c.restore()}
+  drummer(S.ch);rope();ring();
+  for(let i=G.notes.length;i--;){const n=G.notes[i];if(n.j!==undefined)continue;const x=xOf(n);if(x<rw+lw)lantern(n,x,cy,1,n.two?.86:1)}
+  G.fx=G.fx.filter(f=>(f.t+=dt)<(f.up?1.1:.7));
+  for(const f of G.fx)f.up?lantern(f.n,f.x+Math.sin(f.t*4)*8,f.y-f.t*f.t*H*.3-f.t*20,Math.max(0,1-f.t/1.1),1+Math.max(0,.18-f.t)*1.4-f.t*.3):lantern(f.n,f.x,f.y+f.t*f.t*H*.35,Math.max(0,1-f.t/.7),1,1);
+  if(G.msg){G.msg.t+=dt;if(G.msg.t>G.msg.d)G.msg=null;else{const z=Math.min(38,lw*.46);text(G.msg.s,hx,cy+lw*1.28,z*(1+Math.max(0,.12-G.msg.t)*2),G.msg.col);if(G.msg.sub)text(G.msg.sub,hx,cy+lw*1.28+z*1.05,z*.68,'#fff')}}
+  if(!G.demo){if(G.combo>2)text(`${G.combo}연속`,chx+cs*2.75,chy-cs*1.6,clamp(18,34,cs*.6),'#ffe48f');
+    if(G.t<0&&G.run){const b=Math.ceil(-G.t/G.b);text(b>4?'준비':['시작!','셋','둘','하나'][b-1]||'',rw/2,cy,48,'#fff')}}
+}
+let last=0;
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000||0);last=now;
+  if(G&&bg){G.arm=G.arm.map(a=>Math.max(0,a-dt*6));G.moodT-=dt;if(G.run&&!(G.demo&&!$('en').hidden))tick(dt);draw(dt)}
+  requestAnimationFrame(frame);
+}
+
+// ── 메뉴
+$('list').innerHTML=`<button class="t" id="tog" style="--n:0" aria-expanded="false" aria-controls="opt"><span>메뉴</span><span id="togt">펼치기</span></button>`+COURSES.map((o,i)=>`<button class="t" data-i="${i}" style="--n:${i+1}"><span class="k">${o.t==='?'?'<svg viewBox="0 0 24 24" style="margin:auto;width:28px;height:28px"><path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/></svg>':o.t}</span><span><b>${o.n}</b><small class="${o.r?'k':''}">${o.r?o.r.map(r=>ROWS[r].k).join(' '):'원하는 행만 골라요'}</small></span></button>`).join('');
+$('rows').innerHTML=ROWS.map((r,i)=>`<button data-i="${i}"><span class="k">${r.k[0]}</span>${r.n}행</button>`).join('');
+$('speed').innerHTML=SPEED.map((s,i)=>`<button data-i="${i}">${s.n}</button>`).join('');
+$('dir').innerHTML=DIR.map((s,i)=>`<button data-i="${i}">${s}</button>`).join('');
+$('who').innerHTML=PETS.map((p,i)=>`<button type="button" data-i="${i}"><canvas width="160" height="160"></canvas>${p.n}<small>${p.m}</small></button>`).join('');
+$('pads').innerHTML=KEYS.map((k,i)=>`<button data-i="${i}" style="--n:${i}"></button>`).join('');
+const mark=(id,f)=>$(id).querySelectorAll('[data-i]').forEach(e=>e.setAttribute('aria-pressed',!!f(+e.dataset.i)));
+function sync(){mark('list',i=>i===S.course);mark('rows',i=>S.rows.includes(i));mark('speed',i=>i===S.speed);mark('dir',i=>i===S.dir);mark('who',i=>i===S.ch);
+  $('who').querySelectorAll('canvas').forEach((v,i)=>{const g=v.getContext('2d');g.clearRect(0,0,160,160);face(g,i,i===S.ch?1:0)});
+  $('rows').hidden=S.course!==5;$('start').disabled=!rowsOf().length;$('start').textContent=rowsOf().length?'시작':'행을 골라 주세요';
+  $('bgm').setAttribute('aria-pressed',S.bgm);$('voice').setAttribute('aria-pressed',S.voice);save()}
+function setMenu(o){$('menu').classList.toggle('open',o);$('tog').setAttribute('aria-expanded',o);$('togt').textContent=o?'접기':'펼치기';if(!o)$('menu').scrollTop=0;layout()}
+const pick=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)f(+b.dataset.i)});
+$('tog').onclick=()=>setMenu(!$('menu').classList.contains('open'));
+pick('list',i=>{S.course=i;sync();demo();setMenu(true)});
+pick('rows',i=>{S.rows=S.rows.includes(i)?S.rows.filter(x=>x!==i):[...S.rows,i].sort((a,b)=>a-b);sync();demo()});
+pick('speed',i=>{S.speed=i;sync();demo()});pick('dir',i=>{S.dir=i;sync();demo()});pick('who',i=>{S.ch=i;sync()});
+$('start').onclick=()=>{drill=false;$('sid').value=S.sid;$('serr').textContent='';$('sid').removeAttribute('aria-invalid');open('en','sid')};
+$('sid').oninput=e=>{const v=e.target.value.replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-65248)).replace(/\D/g,'').slice(0,5);if(v!==e.target.value)e.target.value=v;if(v.length===5){$('serr').textContent='';e.target.removeAttribute('aria-invalid')}};
+$('enf').onsubmit=e=>{e.preventDefault();const v=$('sid').value;if(!/^\d{5}$/.test(v)){$('serr').textContent='학번을 숫자 5자리로 입력해 주세요.';$('sid').setAttribute('aria-invalid',true);$('sid').focus();return}
+  S.sid=v;save();$('sid').blur();pool=rowsOf().flatMap(i=>ROWS[i].L);play()};
+$('enx').onclick=$('quit').onclick=$('home').onclick=home;
+$('resume').onclick=resume;$('redo').onclick=$('again').onclick=play;
+$('drill').onclick=()=>{pool=G.bad;drill=true;play()};
+$('miss').onclick=e=>{const b=e.target.closest('[data-k]');if(b)speak(ALL.find(q=>q.k===b.dataset.k))};
+$('pause').onclick=pause;
+$('bgm').onclick=()=>{S.bgm=!S.bgm;if(out)out.gain.value=S.bgm?.65:0;sync()};
+$('voice').onclick=()=>{S.voice=!S.voice;sync()};
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p&&p.catch(()=>{$('full').hidden=true})};
+$('pads').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-i]');if(b){e.preventDefault();tap(+b.dataset.i)}});
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Escape'){if(!app.classList.contains('home'))$('pz').hidden?pause():resume();else if(!$('en').hidden)home();else setMenu(false);return}
+  if(app.classList.contains('home')||!G.run)return;
+  const i=['KeyD','KeyF','KeyJ','KeyK'].indexOf(e.code),j=/^(Digit|Numpad)[1-4]$/.test(e.code)?+e.code.slice(-1)-1:-1,n=i<0?j:i;if(n>=0){e.preventDefault();tap(n)}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+addEventListener('contextmenu',e=>{if(e.target.closest('#pads'))e.preventDefault()});
+
+// ── 시작
+glow=document.createElement('canvas');glow.width=glow.height=128;{const g=glow.getContext('2d'),r=g.createRadialGradient(64,64,10,64,64,64);r.addColorStop(0,'#ffd77acc');r.addColorStop(1,'#ffb04a00');g.fillStyle=r;g.fillRect(0,0,128,128)}
+sync();demo();layout();
+new ResizeObserver(layout).observe(app);
+requestAnimationFrame(frame);
+if(document.fonts)Promise.all([document.fonts.load('600 40px "Klee One"',ALL.map(q=>q.k).join('')),document.fonts.load('800 40px Hahmlet','딱좋아연속준비하나둘셋시작조금빨라요'+ALL.map(q=>q.h).join(''))]).then(()=>{bg=null;layout()}).catch(()=>{});
+/*TEST*/
+}
+</script></body></html>
